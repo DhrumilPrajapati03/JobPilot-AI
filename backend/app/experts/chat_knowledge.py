@@ -18,25 +18,36 @@ def _money(band: dict | None) -> str:
 
 
 def _scout(db, user_id: str) -> list[str]:
-    from app.services.job_boards import ATS_NAMES
-    boards = db.fetch("select ats, slug, enabled from public.job_sources where user_id = %s::uuid order by ats, slug", [user_id])
-    on = [f"{ATS_NAMES.get(a, a)}: {s}" for a, s, e in boards if e]
-    off = [f"{ATS_NAMES.get(a, a)}: {s}" for a, s, e in boards if not e]
+    from app.services.job_boards import ATS_NAMES, MCP_SOURCES
+    boards = db.fetch("""select ats, slug, enabled, origin from public.job_sources where user_id = %s::uuid
+                         order by origin, ats, slug""", [user_id])
+
+    def name(a, s):
+        return f"{MCP_SOURCES[s].name} (MCP job server)" if a == "mcp" and s in MCP_SOURCES else f"{ATS_NAMES.get(a, a)}: {s}"
+    mine = [name(a, s) for a, s, e, o in boards if e and o == "you"]
+    found = [name(a, s) for a, s, e, o in boards if e and o == "search"]
+    sources = [name(a, s) for a, s, e, o in boards if e and o == "mcp"]
+    off = [name(a, s) for a, s, e, o in boards if not e]
     week = db.fetch("""select count(*), count(*) filter (where fit_score >= 80), round(avg(fit_score))
                        from public.job_postings where user_id = %s::uuid and discovered_at > now() - interval '7 days'""", [user_id])[0]
     top = db.fetch("""select company, title, round(fit_score), coalesce(location, '') from public.job_postings where user_id = %s::uuid
                       and closed_at is null and discovered_at > now() - interval '7 days' order by fit_score desc limit 5""", [user_id])
     routine = db.fetch("select schedule, last_run_at from public.routine where user_id = %s::uuid and key = 'scout_daily_scan'", [user_id])
-    out = [f"Boards you follow ({len(on)} on): " + "; ".join(on) if on else "You follow no boards yet.",
+    out = [f"Boards you added ({len(mine)} on): " + "; ".join(mine) if mine else "You haven't added boards yourself.",
+           f"Boards I found by web search ({len(found)} on): " + "; ".join(found) if found else "I haven't found boards on the web yet.",
+           "Job sources (MCP servers) I search for your roles: " + ("; ".join(sources) or "none"),
            *([f"Switched off: {'; '.join(off)}"] if off else []),
            f"This week: {week[0]} new postings, {week[1]} scored 80 or more, average score {week[2] or 0}.",
+           "Each daily run: I search the web (Brave) for public company job boards (Lever, Greenhouse, Ashby, SmartRecruiters) "
+           "hiring for your target roles, remote and in your country, and follow new ones; then I read every board and source "
+           "above and score each posting.",
            "I open a case only for matches scoring at least 80, found in the last 3 days, with no eligibility flags, at most 5 a day.",
            "Best recent matches: " + ("; ".join(f"{t} at {c} ({s}, {(l or 'location not given')[:60]})" for c, t, s, l in top) or "none yet")]
     if routine:
         sched, last = routine[0]
         out.append(f"My daily scan runs at {int((sched or {}).get('hour', 0)):02d}:00 local; last ran {last:%d %b %H:%M} UTC." if last
                    else "My daily scan hasn't run yet.")
-    out.append("I don't search LinkedIn, Naukri or Indeed; only the boards above (adding job sources like Jobicy or Indeed is planned).")
+    out.append("I never search or scrape LinkedIn, Naukri or Indeed (Indeed's MCP needs a sign-in JobDots doesn't have yet).")
     return out
 
 

@@ -35,7 +35,7 @@ def identity_keys(posting: dict) -> list[str]:
         keys.append(f"url:{company}:{url}")
         # Distinct first-party requisition URLs remain distinct even when an
         # employer reuses the same title and job description for both.
-        if parts.hostname not in {"himalayas.app", "remotive.com", "remotive.io"}:
+        if parts.hostname not in {"himalayas.app", "remotive.com", "remotive.io", "jobicy.com"}:
             return [hashlib.sha256(k.encode()).hexdigest() for k in keys]
     description = norm(posting.get("description"))
     if company and title and len(description) >= 80:

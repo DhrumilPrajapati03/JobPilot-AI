@@ -49,6 +49,9 @@ caps:
   # Comp Analyst's pay searches (Brave): per case and per day.
   comp_searches_per_run: 3
   comp_searches_per_day: 15
+  # Scout's web search for company job boards (Brave): searches and newly followed boards per day.
+  scout_searches_per_day: 6
+  scout_new_boards_per_day: 10
   quiet_hours: "22:00-08:00"
   timezone: Asia/Kolkata
 

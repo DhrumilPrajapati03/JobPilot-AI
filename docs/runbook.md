@@ -25,7 +25,9 @@ Set `kill_switch: true` in `config/policy.yaml`. Courier then refuses every emai
 | Health → Google: expired, or missing send, read or calendar | `cd backend && python scripts/connect_google.py connect`. Google's Testing mode ends the connection every 7 days, and Telegram warns you a day before. The Google Calendar API must be enabled in the same Google Cloud project. |
 | Extension says the token was revoked | Web app → Settings → Connect extension. |
 | No Telegram approvals or alerts | `cd backend && python scripts/connect_telegram.py`, then `docker compose up -d telegram`. |
-| Recon or Comp Analyst: "search isn't configured" or "rate limit" | Check `BRAVE_API_KEY` in the root `.env`. Daily search caps are in `policy.yaml` (`recon_searches_per_day`, `comp_searches_per_day`). |
+| Recon or Comp Analyst: "search isn't configured" or "rate limit" | Check `BRAVE_API_KEY` in the root `.env`. Daily search caps are in `policy.yaml` (`recon_searches_per_day`, `comp_searches_per_day`, `scout_searches_per_day`). |
+| Scout follows boards you don't want | Boards Scout found on the web show "found by Scout on the web" in Jobs → Boards; switch them off there. Lower `scout_new_boards_per_day` (0 stops it). |
+| A job source (MCP) shows an error | Jobicy is a public MCP server at jobicy.com/mcp; errors are usually its outage. Switch the source off in Jobs → Boards until it returns. |
 | Experts fail with "models are at their usage limit" | Groq's free tier has a daily token budget per model. The chain falls back to smaller models; wait for the reset or raise the plan. |
 
 ## Backups and restore

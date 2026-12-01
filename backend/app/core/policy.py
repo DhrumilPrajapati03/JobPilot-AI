@@ -40,7 +40,8 @@ PEOPLE_KINDS = {"send_email", "send_linkedin_invite", "send_linkedin_dm", "refer
 
 # Caps added after the first policy.yaml; older files get these defaults.
 OPTIONAL_CAPS = {"recon_searches_per_run": 6, "recon_searches_per_day": 40, "follow_up_after_days": 5,
-                 "comp_searches_per_run": 3, "comp_searches_per_day": 15}
+                 "comp_searches_per_run": 3, "comp_searches_per_day": 15,
+                 "scout_searches_per_day": 6, "scout_new_boards_per_day": 10}
 
 DEFAULT_BUDGETS = {
     "per_case": {"steps": 200, "tokens": 500_000, "seconds": 3600},

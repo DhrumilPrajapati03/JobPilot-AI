@@ -19,16 +19,16 @@
 - id: scout
   name: Scout
   role: Finds fresh jobs daily and scores them
-  description: Scans the boards you follow, scores each posting against your confirmed facts and preferences, and opens a case for strong matches.
+  description: Searches the web for companies hiring for your roles, scans the boards and job sources you follow, scores each posting against your confirmed facts and preferences, and opens a case for strong matches.
   instructions: |
     Scan followed boards, score postings deterministically, and open a case only for
     eligible postings at or above your match threshold. Never contact anyone.
-  policy_notes: Read-only. Public job boards only.
+  policy_notes: Read-only. Public job boards, Brave web search (roles and places only) and public job-search MCP servers.
   model: {provider: none}
-  tools: [scan_job_boards, open_case]
+  tools: [search_job_boards, scan_job_boards, open_case]
   outputs: [case]
   triggers: [{kind: routine, key: scout_daily_scan}, {kind: manual}]
-  budgets: {steps: 10, seconds: 900}
+  budgets: {steps: 14, seconds: 900}
   status: active
 
 - id: researcher

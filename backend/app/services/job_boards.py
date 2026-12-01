@@ -27,9 +27,12 @@ ATS_NAMES = {
     "smartrecruiters": "SmartRecruiters",
     "himalayas": "Himalayas",
     "remotive": "Remotive",
+    "mcp": "Job source",
 }
 # Boards that list many companies' remote jobs, searched by the user's roles rather than read in full.
 REMOTE_BOARDS = {"himalayas", "remotive"}
+# Sources whose postings come from many companies (remote boards and job-search MCP servers).
+MULTI_COMPANY = REMOTE_BOARDS | {"mcp"}
 REMOTE_BOARD_SLUG = "remote"
 REMOTE_BOARD_HOME = {"himalayas": "https://himalayas.app", "remotive": "https://remotive.com"}
 REMOTE_CACHE_SECONDS = 6 * 3600
@@ -97,6 +100,10 @@ def parse_board(value: str, ats: str | None = None) -> tuple[str, str]:
     for name, pattern in _BOARD_PATTERNS:
         if (ats is None or ats == name) and (m := re.search(pattern, value, re.IGNORECASE)):
             return name, m.group(1).lower()
+    if ats == "mcp" or (ats is None and value.lower() in MCP_SOURCES):
+        if value.lower() in MCP_SOURCES:
+            return "mcp", value.lower()
+        raise BoardError(f"JobDots can read these job sources: {', '.join(s.name for s in MCP_SOURCES.values())}.")
     if ats in ATS_NAMES and re.fullmatch(r"[\w.-]+", value):
         return ats, value.lower()
     raise BoardError(
@@ -107,7 +114,8 @@ def parse_board(value: str, ats: str | None = None) -> tuple[str, str]:
 
 
 def _company_from_slug(slug: str) -> str:
-    return " ".join(part.capitalize() for part in re.split(r"[-_.]+", slug) if part)
+    from urllib.parse import unquote
+    return " ".join(part.capitalize() for part in re.split(r"[-_.\s]+", unquote(slug)) if part)
 
 
 _BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "blockquote"]
@@ -393,6 +401,80 @@ async def _remotive(client: httpx.AsyncClient, _slug: str, opts: FetchOptions) -
     return "Remotive", list(results.values())
 
 
+# Job-search MCP servers (Day 18). The slug is the server's key here; each server says how to
+# search it and how to read one job in full. Only public, sign-in-free servers are listed.
+@dataclass(frozen=True)
+class MCPSource:
+    name: str
+    url: str
+    search: Callable[[str], tuple[str, dict]]          # role -> (tool, arguments)
+    jobs: Callable[[object], list[dict]]               # search result -> job dicts
+    posting: Callable[[dict], Posting]                 # job dict -> Posting (excerpt as description)
+    detail: Callable[[dict], tuple[str, dict]] | None = None   # job dict -> (tool, arguments) for the full text
+    full_text: Callable[[object], str] | None = None
+
+
+def _jobicy_posting(job: dict) -> Posting:
+    pay = ""
+    if job.get("salaryMin") and job.get("salaryCurrency"):
+        pay = (f"\n\nSalary: {job['salaryCurrency']} {job['salaryMin']}"
+               + (f" to {job['salaryMax']}" if job.get("salaryMax") else "") + f" {job.get('salaryPeriod') or ''}".rstrip())
+    return Posting(
+        ats="mcp", external_id=f"jobicy:{job.get('id')}", company=(job.get("companyName") or "").strip(),
+        title=html.unescape(job.get("jobTitle") or "").strip(), location="Remote, " + (job.get("jobGeo") or "eligibility unknown"),
+        remote=True, url=job.get("url") or "", posted_at=job.get("pubDate"),
+        description=(_html_to_text(job.get("jobDescription") or job.get("jobExcerpt") or "") + pay)[:MAX_DESCRIPTION_CHARS])
+
+
+MCP_SOURCES = {
+    "jobicy": MCPSource(
+        name="Jobicy", url="https://jobicy.com/mcp",
+        search=lambda role: ("search_jobs", {"query": role, "limit": 50}),
+        jobs=lambda r: (r.get("jobs") if isinstance(r, dict) else r) or [],
+        posting=_jobicy_posting,
+        detail=lambda job: ("get_job", {"id": str(job.get("id"))}),
+        full_text=lambda r: (r.get("job") or {}).get("jobDescription", "") if isinstance(r, dict) else "",
+    ),
+}
+MAX_MCP_DETAILS = 15
+
+
+async def _mcp(client: httpx.AsyncClient, slug: str, opts: FetchOptions) -> tuple[str, list[Posting]]:
+    from app.services.mcp_client import MCPClient, MCPError
+    source = MCP_SOURCES.get(slug)
+    if source is None:
+        raise BoardError(f"JobDots doesn't know the job source '{slug}'.")
+    if not opts.queries:
+        raise BoardError(f"Add your target roles in Profile → Preferences so JobDots knows what to search {source.name} for.")
+    server = MCPClient(source.url, client, headers=HEADERS)
+
+    async def search(role: str) -> list[Posting]:
+        tool, args = source.search(role)
+        try:
+            found = source.jobs(await server.call(tool, args))
+        except MCPError as e:
+            raise BoardError(f"{source.name}: {e}") from e
+        return [source.posting(job) for job in found if isinstance(job, dict)]
+
+    results: dict[str, Posting] = {}
+    for role in opts.queries[:MAX_QUERIES]:
+        for p in await _cached(("mcp", slug, role.lower()), lambda r=role: search(r)):
+            results.setdefault(p.external_id, p)
+    # Search results carry a short excerpt; read the full text only for postings worth scoring.
+    if source.detail and source.full_text:
+        wanted = [p for p in results.values() if opts.keep is None or opts.keep(p.title, p.external_id)][:MAX_MCP_DETAILS]
+        for p in wanted:
+            tool, args = source.detail({"id": p.external_id.split(":", 1)[-1]})
+            try:
+                text = _html_to_text(source.full_text(await server.call(tool, args)) or "")
+            except MCPError:
+                continue                                  # keep the excerpt
+            if text:
+                pay = p.description[p.description.find("\n\nSalary:"):] if "\n\nSalary:" in p.description else ""
+                p.description = (text + pay)[:MAX_DESCRIPTION_CHARS]
+    return source.name, list(results.values())
+
+
 _FETCHERS = {
     "greenhouse": _greenhouse,
     "lever": _lever,
@@ -400,6 +482,7 @@ _FETCHERS = {
     "smartrecruiters": _smartrecruiters,
     "himalayas": _himalayas,
     "remotive": _remotive,
+    "mcp": _mcp,
 }
 
 

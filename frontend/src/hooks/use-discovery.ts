@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import api from '../lib/api';
 import { resolveRun, type QueuedRun } from '../lib/run-poll';
 
-export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'himalayas' | 'remotive';
+export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'himalayas' | 'remotive' | 'mcp';
 export type PostingStatus = 'new' | 'dismissed' | 'skipped' | 'drafting' | 'drafted';
 export type FeedTab = 'new' | 'drafted' | 'skipped' | 'dismissed';
 
@@ -18,12 +18,14 @@ export const ATS_LABEL: Record<Ats, string> = {
   smartrecruiters: 'SmartRecruiters',
   himalayas: 'Himalayas',
   remotive: 'Remotive',
+  mcp: 'MCP job source',
 };
 
 /** Boards that list many companies' remote jobs; they ask to be credited with a link back. */
 export const REMOTE_BOARDS: Partial<Record<Ats, string>> = {
   himalayas: 'https://himalayas.app',
   remotive: 'https://remotive.com',
+  mcp: 'https://jobicy.com',
 };
 
 export type SuggestionGroup = 'remote' | 'india' | 'global';
@@ -43,6 +45,8 @@ export interface JobSource {
   job_count: number;
   last_scanned_at: string | null;
   last_error: string | null;
+  /** Who added it: you, Scout's web search, or a built-in MCP source. */
+  origin?: 'you' | 'search' | 'mcp';
 }
 
 export interface SuggestedBoard {

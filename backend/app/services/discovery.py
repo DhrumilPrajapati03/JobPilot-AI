@@ -19,7 +19,7 @@ import httpx
 from app.agents.orchestrator import run_agent_pipeline
 from app.config import settings
 from app.models.user import WorkPreferences
-from app.services.job_boards import HEADERS, REMOTE_BOARDS, TIMEOUT, BoardError, FetchOptions, fetch_board
+from app.services.job_boards import HEADERS, MULTI_COMPANY, TIMEOUT, BoardError, FetchOptions, fetch_board
 from app.services.job_filters import evaluate_skip_rules, india_eligibility_flag
 from app.services.job_matching import (
     MIN_TITLE_MATCH,
@@ -108,7 +108,7 @@ def _evaluate(prefs, profile, country, *, ats, company, title, description, loca
     flags = evaluate_skip_rules(prefs, company, description, {"remote": remote})
     if loc := location_flag(prefs, location, remote):
         flags.append(loc)
-    if ats in REMOTE_BOARDS and (region := region_flag(location, "India")):
+    if ats in MULTI_COMPANY and (region := region_flag(location, "India")):
         flags.append(region)
     if eligibility := india_eligibility_flag({"location": location, "remote": remote, "description": description}):
         flags.append(eligibility)
@@ -165,7 +165,7 @@ def _posting_row(user_id: str, source: dict, posting, fit, flags: list[str]) -> 
         "ats": posting.ats,
         "external_id": posting.external_id,
         # Remote boards list many companies; company boards list one.
-        "company": posting.company if posting.ats in REMOTE_BOARDS else source.get("company") or posting.company,
+        "company": posting.company if posting.ats in MULTI_COMPANY else source.get("company") or posting.company,
         "title": posting.title,
         "location": posting.location,
         "remote": posting.remote,
@@ -180,7 +180,7 @@ def _posting_row(user_id: str, source: dict, posting, fit, flags: list[str]) -> 
         "status": "skipped" if flags else "new",
         "discovered_at": _now().isoformat(),
         "matching_details": fit.details,
-        "dedupe_key": identity_keys({"ats": posting.ats, "external_id": posting.external_id, "company": posting.company if posting.ats in REMOTE_BOARDS else source.get("company") or posting.company,
+        "dedupe_key": identity_keys({"ats": posting.ats, "external_id": posting.external_id, "company": posting.company if posting.ats in MULTI_COMPANY else source.get("company") or posting.company,
                                       "title": posting.title, "location": posting.location, "url": posting.url, "description": posting.description})[0],
     }
 
@@ -305,7 +305,7 @@ async def _scan(supabase, user_id, user_token, user_email, auto_draft, source_id
             if profile.role_terms and title_match(posting.title, profile) < MIN_TITLE_MATCH:
                 summary["filtered"] += 1
                 continue
-            row_company = posting.company if posting.ats in REMOTE_BOARDS else source.get("company") or posting.company
+            row_company = posting.company if posting.ats in MULTI_COMPANY else source.get("company") or posting.company
             keys = identity_keys({"ats": posting.ats, "external_id": posting.external_id, "company": row_company, "title": posting.title,
                                   "location": posting.location, "url": posting.url, "description": posting.description})
             if any(key in job_sources for key in keys):
@@ -325,7 +325,7 @@ async def _scan(supabase, user_id, user_token, user_email, auto_draft, source_id
             known[(posting.ats, posting.external_id)] = {"id": None, "source_id": source["id"], "status": "new"}
 
         # Remote boards are searched, not listed in full, so absence doesn't mean closed.
-        for row in [] if source["ats"] in REMOTE_BOARDS else known_rows:
+        for row in [] if source["ats"] in MULTI_COMPANY else known_rows:
             if (
                 row.get("source_id") == source["id"] and row["external_id"] not in seen
                 and not row.get("closed_at") and row["status"] in ("new", "skipped")

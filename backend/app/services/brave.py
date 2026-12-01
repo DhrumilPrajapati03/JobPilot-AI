@@ -19,6 +19,10 @@ from app.config import settings
 
 URL = "https://api.search.brave.com/res/v1/web/search"
 LINKEDIN_ONLY = "$discard\n$site=linkedin.com"
+# Company job boards JobDots can read in full (Scout's web search, Day 18).
+JOB_BOARD_HOSTS = ("jobs.lever.co", "boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io",
+                   "jobs.ashbyhq.com", "jobs.smartrecruiters.com", "careers.smartrecruiters.com")
+JOB_BOARDS_ONLY = "$discard\n" + "\n".join(f"$site={h}" for h in JOB_BOARD_HOSTS)
 _TAG = re.compile(r"<[^>]+>")
 
 
@@ -48,13 +52,16 @@ def configured() -> bool:
 
 
 async def web_search(query: str, *, goggles: str | None = None, count: int = 10, country: str = "ALL",
-                     extra_snippets: bool = True, client: httpx.AsyncClient | None = None) -> list[Result]:
+                     extra_snippets: bool = True, freshness: str | None = None,
+                     client: httpx.AsyncClient | None = None) -> list[Result]:
     if not configured():
         raise SearchNotConfigured("Search isn't configured: add BRAVE_API_KEY to the root .env.")
     params = {"q": query[:400], "count": max(1, min(count, 20)), "country": country, "safesearch": "moderate",
               "text_decorations": "false", "extra_snippets": "true" if extra_snippets else "false"}
     if goggles:
         params["goggles"] = goggles
+    if freshness:
+        params["freshness"] = freshness
     headers = {"Accept": "application/json", "X-Subscription-Token": settings.BRAVE_API_KEY.strip()}
     own = client is None
     client = client or httpx.AsyncClient(timeout=20, trust_env=False, follow_redirects=False)

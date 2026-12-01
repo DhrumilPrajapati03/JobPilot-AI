@@ -189,6 +189,7 @@ function SourceRow({ source }: { source: JobSource }) {
           {source.ats in REMOTE_BOARDS
             ? `Remote job board · ${source.job_count} result${source.job_count === 1 ? '' : 's'} for your target roles`
             : `${ATS_LABEL[source.ats]} · ${source.job_count} open role${source.job_count === 1 ? '' : 's'}`}
+          {source.origin === 'search' && ' · found by Scout on the web'}
           {source.last_scanned_at && ` · scanned ${timeAgo(source.last_scanned_at)}`}
         </span>
         {source.last_error && (
