@@ -288,6 +288,37 @@ async def connections_status(user: CurrentUser = Depends(get_current_user)):
             "telegram": {"configured": bool(settings.TELEGRAM_BOT_TOKEN), "linked": bool(settings.TELEGRAM_CHAT_ID)}}
 
 
+# --- chat with an expert (Day 17) -----------------------------------------------------------------
+
+class ChatIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    case_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+
+@router.get("/{agent_id}/chat")
+async def chat_thread(agent_id: str, after: int = 0, user: CurrentUser = Depends(get_current_user)):
+    from app.experts import chat
+    return await asyncio.to_thread(chat.thread, user.id, agent_id, after)
+
+
+@router.post("/{agent_id}/chat")
+async def chat_send(agent_id: str, body: ChatIn, user: CurrentUser = Depends(get_current_user)):
+    """Say something to an expert; its reply may start its real work (shown live in the thread)."""
+    from app.experts import chat
+    from app.experts.spec import load_spec
+    spec = await asyncio.to_thread(load_spec, get_db(user.id), agent_id)
+    if spec is None:
+        raise HTTPException(404, "Unknown expert")
+    if spec.status == "paused":
+        raise HTTPException(409, f"{spec.name} is paused. Resume it on its page first.")
+    if spec.status == "active":
+        try:
+            _require_worker()
+        except HTTPException:
+            pass                      # it can still answer; runs wait for the worker
+    return await chat.reply(user.id, spec, body.text, body.case_id)
+
+
 # --- custom experts (Day 14): write, preview, dry-run, activate ----------------------------------
 
 def _custom(user_id: str, agent_id: str):

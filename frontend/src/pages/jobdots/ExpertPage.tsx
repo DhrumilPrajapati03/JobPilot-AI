@@ -1,4 +1,5 @@
 // JobDots — one expert: who it is, what it may do, its routines and its recent steps.
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -6,6 +7,7 @@ import { ExpertAvatar } from '../../components/experts/ExpertAvatar';
 import { useRoster } from '../../jobdots/api';
 import { Chip, when } from '../../jobdots/cards';
 import { CustomEditor } from './CustomExpert';
+import { ExpertChat } from './ExpertChat';
 
 interface Detail {
   spec: { id: string; name: string; role: string; description: string; policy_notes: string; status: string; tools: string[]; action_kinds: string[]; owner: string };
@@ -23,16 +25,22 @@ export default function ExpertPage() {
   const { id = '' } = useParams();
   const detail = useQuery({ queryKey: ['jd', 'expert', id], queryFn: () => api.get<Detail>(`/experts/${id}`), refetchInterval: 5000 });
   const live = (useRoster().data ?? []).find(e => e.id === id);
+  const [tab, setTab] = useState<'chat' | 'about'>('chat');
   if (detail.isLoading) return <div className="jd-page"><p className="jd-meta">Loading…</p></div>;
   if (!detail.data) return <div className="jd-page"><p className="jd-empty">Unknown expert.</p></div>;
   const { spec, routines, steps } = detail.data;
   return (
-    <div className="jd-page">
+    <div className="jd-page jd-expert-page">
       <header className="jd-expert-head">
-        <ExpertAvatar expert={spec.id} name={spec.name} state={live?.state} step={live?.step} approvals={live?.approvals} size={72} interactive />
-        <div><h1>{spec.name}</h1><p className="jd-lede">{spec.role}</p>
+        <ExpertAvatar expert={spec.id} name={spec.name} state={live?.state} step={live?.step} approvals={live?.approvals} size={56} interactive />
+        <div><h1>{spec.name}</h1><p className="jd-lede">{live?.state === 'working' && live.step ? live.step : spec.role}</p>
           {spec.status !== 'active' && spec.owner !== 'user' && <Chip tone="quiet">{spec.status === 'draft' ? 'Not built yet' : 'Paused'}</Chip>}</div>
+        <div className="jd-filters jd-tabs" role="tablist" aria-label="View">
+          <button role="tab" aria-selected={tab === 'chat'} className={`jd-btn${tab === 'chat' ? ' jd-on' : ''}`} onClick={() => setTab('chat')}>Chat</button>
+          <button role="tab" aria-selected={tab === 'about'} className={`jd-btn${tab === 'about' ? ' jd-on' : ''}`} onClick={() => setTab('about')}>About</button>
+        </div>
       </header>
+      {tab === 'chat' ? <ExpertChat expert={spec.id} name={spec.name} role={spec.role} /> : <>
       {spec.owner === 'user' && <CustomEditor id={spec.id} />}
       {spec.description && spec.owner !== 'user' && <p>{spec.description}</p>}
       {spec.policy_notes && <p className="jd-meta">{spec.policy_notes}</p>}
@@ -46,6 +54,7 @@ export default function ExpertPage() {
             <p>{s.summary}{s.case_id && <> <Link to={`/cases/${s.case_id}`} className="jd-link">case</Link></>}<span className="jd-meta"> {when(s.at)}</span></p>
           </div></li>)}</ol>}
       </section>
+      </>}
     </div>
   );
 }
