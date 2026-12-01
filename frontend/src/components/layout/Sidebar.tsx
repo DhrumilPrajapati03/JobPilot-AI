@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Bot, Contact, Gauge, Inbox, LayoutList, LogOut, MessagesSquare, Monitor, Moon, Sun, X } from 'lucide-react';
+import { Bot, BriefcaseBusiness, Contact, Gauge, Inbox, LayoutList, LogOut, MessagesSquare, Monitor, Moon, Sun, X } from 'lucide-react';
 import { NAV_ITEMS, ROUTES } from '../../lib/constants';
 import { useAuth } from '../../hooks/use-auth';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../lib/theme';
@@ -21,6 +21,7 @@ const NEXT_THEME: Record<ThemePreference, ThemePreference> = { system: 'light', 
 
 const PLACES = [
   { label: 'Command', path: ROUTES.HOME, icon: Bot },
+  { label: 'Jobs', path: ROUTES.FOUND, icon: BriefcaseBusiness },
   { label: 'Cases', path: ROUTES.CASES, icon: LayoutList },
   { label: 'Approvals', path: ROUTES.APPROVALS, icon: Inbox },
   { label: 'Contacts', path: ROUTES.CONTACTS, icon: Contact },

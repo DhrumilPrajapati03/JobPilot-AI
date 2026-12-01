@@ -93,3 +93,27 @@ def test_scout_searches_before_scanning_within_the_daily_cap(owner, monkeypatch)
     order.clear()
     asyncio.run(runtime.run_expert(ctx_for(owner, "scout")))                  # today's 6 searches are used up
     assert order == ["scan"] and scout.searches_today(owner, "-infinity") == 6
+
+
+def test_scout_shows_every_job_as_a_table_and_never_ids(owner, monkeypatch):
+    from app.experts import chat
+    db = get_db()
+    for title, score, flags in (("Senior ML Engineer", 91, "[]"), ("AI Engineer", 55, "[]"),
+                                ("ML Engineer", 0, '["Located in Springfield, outside your preferred locations"]')):
+        db.fetch("""insert into public.job_postings (user_id, ats, external_id, company, title, url, description, fit_score, skip_flags,
+                    matching_details, status) values (%s::uuid, 'lever', %s, 'Acme', %s, 'https://jobs.lever.co/acme/1', 'ML.', %s, %s::jsonb,
+                    '{"components": {"title": 100, "skills": 80}, "weights": {"title": 0.4, "skills": 0.6}}'::jsonb, 'new')""",
+                 [owner, title, title, score, flags])
+
+    class Model:
+        async def ainvoke(self, prompt):
+            return chat.Turn(reply="Here they are. Case 204712c2-ca5d-4d2e-9f7b-80006f9be85e is open.", show_jobs=True)
+    monkeypatch.setattr(chat.llm, "with_structured", lambda llm_, schema: Model())
+    monkeypatch.setattr("app.experts.researcher.chat_model", lambda s: object())
+    out = asyncio.run(chat.reply(owner, spec.load_spec(db, "scout"), "show me everything you found"))
+    assert "204712c2" not in out["text"]
+    card = out["card"]
+    assert card["kind"] == "jobs" and card["total"] == 3 and card["counts"] == {"strong": 1, "below": 1, "blocked": 1}
+    assert [(j["score"], j["verdict"]) for j in card["jobs"]] == [(91, "strong"), (55, "below"), (0, "blocked")]
+    assert card["jobs"][2]["match"] == 88 and "Springfield" in card["jobs"][2]["blocked"][0]
+    assert chat.thread(owner, "scout")["messages"][-1]["card"]["total"] == 3                # kept with the reply

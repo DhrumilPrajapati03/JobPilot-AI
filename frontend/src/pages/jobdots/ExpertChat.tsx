@@ -9,15 +9,16 @@ import api from '../../lib/api';
 import { ExpertAvatar } from '../../components/experts/ExpertAvatar';
 import { useCases } from '../../jobdots/api';
 import { when } from '../../jobdots/cards';
+import { JobsCard, type FoundJobs } from '../../jobdots/JobTable';
 
 interface Step { kind: string; summary: string; at: string }
 interface Run { id: string; status: string; error: string; updated_at: string; steps: Step[] }
-interface Message { id: number; role: 'user' | 'expert'; text: string; case_id: string | null; run_id: string | null; at: string; company: string | null }
+interface Message { id: number; role: 'user' | 'expert'; text: string; case_id: string | null; run_id: string | null; at: string; company: string | null; card?: ({ kind: 'jobs' } & FoundJobs) | null }
 interface Thread { messages: Message[]; runs: Record<string, Run>; activity: { run_id: string; at: string; case_id: string | null; company: string | null }[] }
 
 const SUGGEST: Record<string, string[]> = {
   supervisor: ['What needs me today?', 'Where is each case stuck?', 'Here is a job description: …'],
-  scout: ['Scan the boards now', 'What did you find this week?'],
+  scout: ['Show me every job you found', 'Scan the boards now', 'Why are most scores low?'],
   researcher: ['Research this company again', 'What do we know about them?'],
   comp_analyst: ['What does this role pay?', 'What should I ask for?'],
   recon: ['Find the people at this company', 'Who is the best person to email?'],
@@ -98,6 +99,7 @@ export function ExpertChat({ expert, name, role }: { expert: string; name: strin
               {it.msg.role === 'expert' && <ExpertAvatar expert={expert} name={name} size={28} />}
               <div className="jd-msg-body">
                 <p className="jd-bubble">{it.msg.text}</p>
+                {it.msg.card?.kind === 'jobs' && <JobsCard data={it.msg.card} />}
                 {it.msg.case_id && <Link className="jd-meta" to={`/cases/${it.msg.case_id}`}>{it.msg.company ?? 'Open the case'}</Link>}
                 {it.run && <RunCard run={it.run} expert={expert} name={name} />}
               </div>

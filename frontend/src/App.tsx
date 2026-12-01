@@ -11,6 +11,7 @@ import {
   Command,
   Contacts,
   Dashboard,
+  FoundJobs,
   ExpertPage,
   NewExpert,
   Analytics,
@@ -50,6 +51,7 @@ function App() {
           <Route path={ROUTES.CONTACTS} element={<Contacts />} />
           <Route path={ROUTES.ANSWERS} element={<AnswerBank />} />
           <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
+          <Route path={ROUTES.FOUND} element={<FoundJobs />} />
           <Route path="/experts/new" element={<NewExpert />} />
           <Route path={ROUTES.EXPERT} element={<ExpertPage />} />
           <Route path={ROUTES.OVERVIEW} element={<Overview />} />

@@ -142,3 +142,26 @@ def test_boards_are_read_from_result_links():
                Result("https://boards.greenhouse.io/embed/job_app?token=1", "embed page"),
                Result("https://example.invalid/careers", "Not a board")]
     assert board_search.boards_in(results) == [("lever", "acme"), ("greenhouse", "initech"), ("ashby", "globex")]
+
+
+@pytest.mark.parametrize("title, fits", [
+    ("Electrical Engineering Specialist – AI Trainer", False),
+    ("CAD Engineer - AI Trainer", False),
+    ("AI Trainer (ML Engineering)", False),
+    ("Senior AI Engineer", True),
+    ("Machine Learning Engineer", True),
+    ("Applied Scientist II", True),
+])
+def test_ai_training_gigs_and_other_disciplines_are_not_ai_engineering(title, fits):
+    from app.models.user import WorkPreferences
+    from app.services.job_matching import MIN_TITLE_MATCH, build_profile, title_match
+    profile = build_profile({"skills": {"primary": ["Python"]}, "headline": "ML Engineer"},
+                            WorkPreferences(preferred_roles=["AI Engineer", "ML Engineer", "Applied Scientist"]))
+    assert (title_match(title, profile) >= MIN_TITLE_MATCH) is fits
+
+
+def test_chat_replies_never_show_ids():
+    from app.experts.chat import clean_reply
+    text = "Open cases: 204712c2-ca5d-4d2e-9f7b-80006f9be85e (Acme – ML Engineer), 31380d93-d0c0-43f6-826c-105865fccd1b (Globex)."
+    assert "Acme" in clean_reply(text) and "Globex" in clean_reply(text)
+    assert not any(len(w) == 36 and w.count("-") == 4 for w in clean_reply(text).split())

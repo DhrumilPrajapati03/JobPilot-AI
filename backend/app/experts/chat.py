@@ -13,6 +13,7 @@ policy.yaml and your approval.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 
 from pydantic import BaseModel
@@ -31,8 +32,9 @@ HOW = {"answerer": "I answer application forms from the side panel: open a form,
 
 PROMPT = """You are {name}, one of the experts in JobDots, a job-search assistant for one person.
 Your role: {role}. {description}
-Talk like a capable colleague: short, specific, plain words, no emojis. Answer from the facts
-below only; if you don't know, say what you'd need.
+Talk like a capable colleague: short, specific, plain words, no emojis. Keep replies under 70
+words: two or three sentences, no long lists. Never write ids or codes of any kind. Answer from
+the facts below only; if you don't know, say what you'd need.{cards}
 Only start work (run=true) when the person clearly asks for it now; questions get answers, not runs.
 Work you do on a schedule already happens by itself: say so instead of running again.
 If the person asks you to do your work and you can, set run=true and choose the case it is for
@@ -56,6 +58,19 @@ class Turn(BaseModel):
     run: bool = False
     case_id: str = ""
     jd_text: str = ""
+    show_jobs: bool = False
+
+
+# Typed cards an expert can attach to its reply (rendered by the app, not written as prose).
+CARDS = {"scout": "\nWhen the person wants to see jobs (found, matches, low scores, all of them), set show_jobs=true and "
+                  "write one or two sentences only: a table under your reply lists every job with its score and why."}
+_ID = re.compile(r"\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?,?\s*", re.I)
+_JOBS_ASK = re.compile(r"\b(show|list|see|which|what)\b.*\b(jobs?|found|matches|postings|roles|scores?)\b", re.I)
+
+
+def clean_reply(text: str) -> str:
+    """No ids in what you read, ever."""
+    return re.sub(r"[ \t]{2,}", " ", _ID.sub("", text or "")).strip()
 
 
 def _context(user_id: str, agent: str) -> tuple[str, str, int]:
@@ -72,9 +87,12 @@ def _context(user_id: str, agent: str) -> tuple[str, str, int]:
 def thread(user_id: str, agent: str, after: int = 0, limit: int = 60) -> dict:
     """Messages (newest last) and, for each run a reply started or a routine ran, its live steps."""
     db = get_db(user_id)
-    rows = db.fetch("""select id, role, text, case_id::text, run_id::text, created_at from public.expert_message
+    rows = db.fetch("""select id, role, text, case_id::text, run_id::text, created_at, card from public.expert_message
                        where user_id = %s::uuid and agent = %s and id > %s order by id desc limit %s""", [user_id, agent, after, limit])
-    messages = [dict(zip(("id", "role", "text", "case_id", "run_id", "at"), r)) for r in reversed(rows)]
+    messages = [dict(zip(("id", "role", "text", "case_id", "run_id", "at", "card"), r)) for r in reversed(rows)]
+    for m in messages:
+        if m["role"] == "expert":
+            m["text"] = clean_reply(m["text"])
     # Work the expert did on its own (routines, Supervisor hand-offs) also belongs in its thread.
     own = db.fetch("""select r.id::text, r.created_at, r.case_id::text from public.agent_runs r where r.user_id = %s::uuid
                       and r.kind = 'agent' and r.inputs->>'agent' = %s and r.created_at > now() - interval '7 days'
@@ -98,10 +116,12 @@ def thread(user_id: str, agent: str, after: int = 0, limit: int = 60) -> dict:
     return {"messages": messages, "runs": runs, "activity": activity}
 
 
-def _save(user_id: str, agent: str, role: str, text: str, case_id: str | None = None, run_id: str | None = None) -> dict:
-    row = get_db(user_id).fetch("""insert into public.expert_message (user_id, agent, role, text, case_id, run_id)
-                                   values (%s::uuid, %s, %s, %s, %s::uuid, %s::uuid) returning id""",
-                                [user_id, agent, role, text[:4000], case_id, run_id])
+def _save(user_id: str, agent: str, role: str, text: str, case_id: str | None = None, run_id: str | None = None,
+          card: dict | None = None) -> dict:
+    from psycopg.types.json import Jsonb
+    row = get_db(user_id).fetch("""insert into public.expert_message (user_id, agent, role, text, case_id, run_id, card)
+                                   values (%s::uuid, %s, %s, %s, %s::uuid, %s::uuid, %s) returning id""",
+                                [user_id, agent, role, text[:4000], case_id, run_id, Jsonb(card) if card else None])
     return {"id": row[0][0]}
 
 
@@ -134,7 +154,8 @@ async def reply(user_id: str, spec, text: str, case_hint: str | None = None) -> 
     except Exception:
         known = ""
     system = PROMPT.format(name=spec.name, role=spec.role, description=spec.description or "", extra=extra, steps=steps,
-                           cases=open_cases, waiting=waiting, knowledge=known or "(nothing beyond the lists below)")
+                           cases=open_cases, waiting=waiting, knowledge=known or "(nothing beyond the lists below)",
+                           cards=CARDS.get(agent, ""))
     if case_hint:
         system += f"\n\nThe person is asking about case {case_hint}."
     from app.experts.researcher import chat_model
@@ -157,8 +178,19 @@ async def reply(user_id: str, spec, text: str, case_hint: str | None = None) -> 
             turn.reply = (turn.reply + "\n\nWhich case? Pick one above the box and ask again.").strip()
     elif turn.run and not can:
         turn.reply = HOW.get(agent, turn.reply)
-    if not turn.reply.strip():
-        turn.reply = "On it." if run_id else "Could you say a bit more?"
-    saved = await asyncio.to_thread(_save, user_id, agent, "expert", turn.reply, case_id, run_id)
-    return {"id": saved["id"], "text": turn.reply, "run_id": run_id, "case_id": case_id,
+    card = None
+    if agent == "scout" and (turn.show_jobs or _JOBS_ASK.search(text)) and not run_id:
+        from app.experts import scout_jobs
+        card = await asyncio.to_thread(scout_jobs.card, user_id)
+    turn.reply = clean_reply(turn.reply)
+    if card:                                   # the table says it; the reply is one plain sentence
+        first = re.split(r"(?<=[.!?])\s|\n", turn.reply.strip(), maxsplit=1)[0] if turn.reply.strip() else ""
+        c = card["counts"]
+        turn.reply = first if first and "|" not in first and len(first) <= 220 else (
+            f"I scored {card['total']} jobs in the last {card['days']} days: {c['strong']} strong, {c['below']} below your bar, "
+            f"{c['blocked']} held back by your rules.")
+    if not turn.reply:
+        turn.reply = "On it." if run_id else "Here's what I found." if card else "Could you say a bit more?"
+    saved = await asyncio.to_thread(_save, user_id, agent, "expert", turn.reply, case_id, run_id, card)
+    return {"id": saved["id"], "text": turn.reply, "run_id": run_id, "case_id": case_id, "card": card,
             "at": datetime.now(timezone.utc).isoformat()}
