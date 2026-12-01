@@ -219,3 +219,53 @@ body { background: var(--background); }
   .jd-roster-row:has([data-state="working"]) .expert-avatar { animation: jd-breathe 2.4s ease-in-out infinite; }
   @keyframes jd-breathe { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 80%, transparent), 0 0 26px 4px var(--glow); } }
 }
+
+/* --- chat with an expert (Day 17) --------------------------------------------------------- */
+.jd-expert-page { max-width: 920px; gap: 16px; }
+.jd-expert-head { flex-wrap: wrap; }
+.jd-expert-head h1 { font-size: 1.5rem; }
+.jd-expert-head .jd-lede { margin-top: 2px; }
+.jd-tabs { margin-left: auto; }
+.jd-chat { display: grid; grid-template-rows: 1fr auto auto; height: calc(100vh - 230px); min-height: 420px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--card); overflow: hidden; }
+.jd-chat-log { overflow-y: auto; padding: 20px 20px 8px; display: flex; flex-direction: column; gap: 14px; }
+.jd-chat-empty { margin: auto; text-align: center; display: grid; justify-items: center; gap: 6px; max-width: 360px; }
+.jd-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 86%; }
+.jd-msg-user { align-self: flex-end; flex-direction: row-reverse; }
+.jd-msg-body { display: grid; gap: 6px; min-width: 0; }
+.jd-bubble { margin: 0; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5;
+  background: var(--secondary); border: 1px solid var(--border); }
+.jd-msg-user .jd-bubble { background: var(--primary); color: var(--primary-foreground); border-color: transparent; border-bottom-right-radius: 4px; }
+.jd-msg-expert .jd-bubble { border-top-left-radius: 4px; }
+.jd-thinking { color: var(--muted-foreground); }
+.jd-run { align-self: stretch; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--background); max-width: 640px; }
+.jd-run[data-status="running"] { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent), 0 8px 24px -14px var(--glow); }
+.jd-run[data-status="failed"] { border-color: color-mix(in srgb, var(--jd-danger) 50%, var(--border)); }
+.jd-run-head { display: flex; align-items: center; gap: 10px; }
+.jd-run-title { display: grid; flex: 1; min-width: 0; }
+.jd-run-title strong { font-size: 0.875rem; }
+.jd-run-state { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 600; }
+.jd-run-working, .jd-run-acknowledged { color: var(--jd-wait); }
+.jd-run-done { color: var(--jd-ok); }
+.jd-run-failed { color: var(--jd-danger); }
+.jd-run-steps { list-style: none; margin: 8px 0 0 38px; padding: 0; display: grid; gap: 4px; font-size: 0.8125rem; }
+.jd-run-steps li { display: flex; align-items: baseline; gap: 8px; }
+.jd-step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted-foreground); flex: none; transform: translateY(-1px); }
+.jd-run-steps li:last-child .jd-step-dot { background: var(--primary); box-shadow: 0 0 8px var(--glow); }
+.jd-run-steps li[data-kind="blocked"] .jd-step-dot, .jd-run-steps li[data-kind="error"] .jd-step-dot { background: var(--jd-warn); }
+.jd-run-wait { margin: 6px 0 0 38px; }
+.jd-chat-suggest { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 16px 0; }
+.jd-chip-btn { font: inherit; font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent;
+  color: var(--muted-foreground); cursor: pointer; }
+.jd-chip-btn:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
+.jd-composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; }
+.jd-composer textarea { flex: 1; resize: none; max-height: 160px; font: inherit; font-size: 0.875rem; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--background); color: var(--foreground); field-sizing: content; }
+.jd-composer textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
+.jd-case-pick { max-width: 150px; font: inherit; font-size: 0.8125rem; padding: 9px 8px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--background); color: var(--foreground); }
+.jd-send { width: 40px; height: 40px; border-radius: 12px; border: 0; background: var(--primary); color: var(--primary-foreground); display: grid;
+  place-items: center; cursor: pointer; box-shadow: 0 6px 18px -8px var(--glow); }
+.jd-send:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 640px) { .jd-chat { height: calc(100vh - 200px); } .jd-msg { max-width: 100%; } .jd-case-pick { max-width: 96px; } }
+.jd-msg-user .jd-msg-body { justify-items: end; }
