@@ -89,6 +89,17 @@ async def scan_job_boards(ctx):
     return await discovery.scan_user(ctx.db, ctx.user_id, auto_draft=False)
 
 
+@tool("search_job_boards", "Search the web for company job boards hiring for your roles, and follow the new ones")
+async def search_job_boards(ctx, searches: int, new_boards: int):
+    from app.services import board_search
+    from app.services.discovery import _load_location, load_preferences
+    from app.services.job_matching import user_country
+    prefs = await asyncio.to_thread(load_preferences, ctx.db, ctx.user_id)
+    country = user_country(await asyncio.to_thread(_load_location, ctx.db, ctx.user_id))
+    return await board_search.discover(ctx.user_id, list(prefs.preferred_roles), country,
+                                       searches=searches, new_boards=new_boards)
+
+
 @tool("open_case", "Open a case for a matching posting (once per posting)")
 async def open_case(ctx, posting: dict):
     from app.experts import scout

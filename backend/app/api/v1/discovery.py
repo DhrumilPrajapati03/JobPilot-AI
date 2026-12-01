@@ -9,12 +9,12 @@ from pydantic import BaseModel, Field
 from app.services import discovery, referrals
 from app.services import runs
 from app.services.auth import CurrentUser, get_current_user
-from app.services.job_boards import ATS_NAMES, REMOTE_BOARDS, BoardError, fetch_board, parse_board
+from app.services.job_boards import ATS_NAMES, MCP_SOURCES, MULTI_COMPANY, BoardError, fetch_board, parse_board
 from app.db import get_db
 
 router = APIRouter()
 
-Ats = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "himalayas", "remotive"]
+Ats = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "himalayas", "remotive", "mcp"]
 
 
 def _board(group: str, ats: str, slug: str, company: str, tag: str = "") -> dict:
@@ -26,6 +26,7 @@ def _board(group: str, ats: str, slug: str, company: str, tag: str = "") -> dict
 SUGGESTED_BOARDS = [
     _board("remote", "himalayas", "remote", "Himalayas", "Remote jobs, many companies"),
     _board("remote", "remotive", "remote", "Remotive", "Remote jobs, many companies"),
+    _board("remote", "mcp", "jobicy", "Jobicy", "Remote jobs, many companies (MCP)"),
     _board("india", "ashby", "sarvam", "Sarvam AI", "AI · Recently funded"),
     _board("india", "smartrecruiters", "swiggy", "Swiggy", "Food & quick commerce"),
     _board("india", "lever", "paytm", "Paytm", "Fintech"),
@@ -69,6 +70,10 @@ SUGGESTED_BOARDS = [
     _board("global", "ashby", "cohere", "Cohere"),
     _board("global", "ashby", "ramp", "Ramp"),
 ]
+def _source_name(ats: str, slug: str) -> str:
+    return MCP_SOURCES[slug].name if ats == "mcp" else ATS_NAMES[ats]
+
+
 _CATALOG = {(b["ats"], b["slug"]): b for b in SUGGESTED_BOARDS}
 MAX_BULK = 40
 
@@ -152,10 +157,10 @@ async def add_source(request: SourceCreate, current_user: CurrentUser = Depends(
         ats, slug = parse_board(request.url, request.ats)
         existing = supabase.table("job_sources").select("id").eq("user_id", current_user.id).eq("ats", ats).eq("slug", slug).execute()
         if existing.data:
-            raise HTTPException(status_code=409, detail=f"You already follow {ATS_NAMES[ats] if ats in REMOTE_BOARDS else f'this {ATS_NAMES[ats]} board'}.")
-        if ats in REMOTE_BOARDS:
+            raise HTTPException(status_code=409, detail=f"You already follow {_source_name(ats, slug) if ats in MULTI_COMPANY else f'this {ATS_NAMES[ats]} board'}.")
+        if ats in MULTI_COMPANY:
             # Searched by your roles during the scan; nothing to validate up front.
-            company, postings = ATS_NAMES[ats], []
+            company, postings = _source_name(ats, slug), []
         else:
             company, postings = await fetch_board(ats, slug)  # validates the board exists
             company = (_CATALOG.get((ats, slug)) or {}).get("company") or company

@@ -1,6 +1,8 @@
 """Scout: finds fresh jobs daily and scores them (plan section 2.1, wave 1).
 
-Runs from its daily routine (with catch-up-on-wake) or on request. It reuses the board scan
+Runs from its daily routine (with catch-up-on-wake) or on request. First it searches the web
+for company job boards hiring for your roles and follows the new ones (Day 18; capped by
+policy.yaml). Then it reuses the board scan
 and the deterministic scorer, then opens a case for each strong, eligible new match, at most
 SCOUT_MAX_NEW_CASES per run so a big board can't flood the pipeline. Each new case wakes
 Supervisor. Postings already seen (including everything imported from JobPilot) never open
@@ -11,6 +13,8 @@ from __future__ import annotations
 import asyncio
 
 from psycopg.types.json import Jsonb
+
+from datetime import datetime, timezone
 
 from app.db import get_db
 from app.services.discovery import load_preferences
@@ -51,9 +55,43 @@ def open_case_for_posting(user_id: str, posting: dict) -> dict | None:
     return get_db(user_id).run(work)
 
 
+def searches_today(user_id: str, day_start) -> int:
+    rows = get_db(user_id).fetch("""select coalesce(sum((detail->'result'->>'searches')::int), 0) from public.run_step
+                                    where user_id = %s::uuid and agent = 'scout' and kind = 'tool' and name = 'search_job_boards'
+                                    and at >= %s""", [user_id, day_start])
+    return int(rows[0][0])
+
+
+async def find_boards(ctx) -> dict | None:
+    """Web search for new company boards, within today's caps. None when it didn't run."""
+    from app.core.policy import load_policy
+    from app.services import brave
+    if not brave.configured():
+        return None
+    try:
+        policy = load_policy()
+    except Exception:
+        return None
+    left = policy.caps["scout_searches_per_day"] - await asyncio.to_thread(
+        searches_today, ctx.user_id, policy.day_start(datetime.now(timezone.utc)))
+    if left <= 0 or policy.caps["scout_new_boards_per_day"] <= 0:
+        return None
+    try:
+        found = await ctx.tools.call("search_job_boards", "Searching the web for companies hiring for your roles",
+                                     searches=min(left, 6), new_boards=policy.caps["scout_new_boards_per_day"])
+    except Exception:
+        return None                                   # the scan still runs on the boards you follow
+    if found.get("added"):
+        names = ", ".join(b["company"] for b in found["added"][:6]) + ("…" if len(found["added"]) > 6 else "")
+        await ctx.log.add("note", "boards_found", f"Following {len(found['added'])} new board"
+                          f"{'s' if len(found['added']) != 1 else ''} found on the web: {names}", {"added": found["added"]})
+    return found
+
+
 async def run(ctx) -> dict:
     from app.experts.runtime import enqueue_expert
-    summary = await ctx.tools.call("scan_job_boards", "Scanning the boards you follow")
+    found_boards = await find_boards(ctx)
+    summary = await ctx.tools.call("scan_job_boards", "Scanning the boards and job sources you follow")
     prefs = await asyncio.to_thread(load_preferences, ctx.db, ctx.user_id)
     threshold = max(prefs.min_match_score, prefs.auto_draft_min_score)
     found = await asyncio.to_thread(candidates, ctx.user_id, threshold, SCOUT_MAX_NEW_CASES)
@@ -70,4 +108,5 @@ async def run(ctx) -> dict:
              if new or opened else "No new postings")
     await ctx.log.add("note", "summary", words, {"threshold": threshold, "opened": opened,
                                                   "scan": {k: v for k, v in (summary or {}).items() if isinstance(v, (int, str))}})
-    return {"new": new, "opened": opened, "threshold": threshold}
+    return {"new": new, "opened": opened, "threshold": threshold,
+            "boards_added": len((found_boards or {}).get("added", []))}
