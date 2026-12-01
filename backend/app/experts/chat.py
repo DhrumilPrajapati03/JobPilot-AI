@@ -33,9 +33,14 @@ PROMPT = """You are {name}, one of the experts in JobDots, a job-search assistan
 Your role: {role}. {description}
 Talk like a capable colleague: short, specific, plain words, no emojis. Answer from the facts
 below only; if you don't know, say what you'd need.
+Only start work (run=true) when the person clearly asks for it now; questions get answers, not runs.
+Work you do on a schedule already happens by itself: say so instead of running again.
 If the person asks you to do your work and you can, set run=true and choose the case it is for
 (case_id from the list) {extra}. If you can't do it from chat, say how instead.
 Never claim to have sent, applied or contacted anyone: other steps and the person's approval do that.
+
+What you know (your own data; answer from it, never ask the person for it):
+{knowledge}
 
 What you did recently:
 {steps}
@@ -123,8 +128,13 @@ async def reply(user_id: str, spec, text: str, case_hint: str | None = None) -> 
     extra = ("or put a pasted job description in jd_text to open a new case" if "jd" in can else
              "or leave case_id empty when the work isn't for one case" if "none" in can else
              "" if can else "; you can't start work from chat")
+    from app.experts.chat_knowledge import knowledge
+    try:
+        known = await asyncio.to_thread(knowledge, user_id, agent, case_hint)
+    except Exception:
+        known = ""
     system = PROMPT.format(name=spec.name, role=spec.role, description=spec.description or "", extra=extra, steps=steps,
-                           cases=open_cases, waiting=waiting)
+                           cases=open_cases, waiting=waiting, knowledge=known or "(nothing beyond the lists below)")
     if case_hint:
         system += f"\n\nThe person is asking about case {case_hint}."
     from app.experts.researcher import chat_model
