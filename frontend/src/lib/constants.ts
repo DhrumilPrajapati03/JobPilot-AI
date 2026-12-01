@@ -36,6 +36,7 @@ export const ROUTES = {
   CONTACTS: '/contacts',
   ANSWERS: '/answers',
   DASHBOARD: '/dashboard',
+  FOUND: '/found',
   EXPERT: '/experts/:id',
   LOGIN: '/login',
   CHAT: '/chat',

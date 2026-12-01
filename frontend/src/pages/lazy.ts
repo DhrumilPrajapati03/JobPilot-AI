@@ -23,5 +23,6 @@ export const Approvals = lazy(() => import('./jobdots/Approvals'));
 export const Contacts = lazy(() => import('./jobdots/Contacts'));
 export const AnswerBank = lazy(() => import('./jobdots/AnswerBank'));
 export const Dashboard = lazy(() => import('./jobdots/Dashboard'));
+export const FoundJobs = lazy(() => import('./jobdots/FoundJobs'));
 export const ExpertPage = lazy(() => import('./jobdots/ExpertPage'));
 export const NewExpert = lazy(() => import('./jobdots/CustomExpert').then(m => ({ default: m.NewExpert })));

@@ -74,6 +74,11 @@ _SENIORITY = {"senior", "sr", "junior", "jr", "staff", "principal", "lead", "hea
 _GENERIC = {"engine", "develo", "specia", "associ", "profes", "techni", "member", "staff"}
 # Stems of people-management words; a title with one only fits roles that have one.
 _MANAGEMENT = {"manage", "direct", "vp", "vice", "presid", "chief"}
+# Stems that make a title a different line of work from software/AI engineering: AI training
+# and labelling gigs ("Electrical Engineering Specialist – AI Trainer"), and other engineering
+# disciplines. A title with one only fits roles that have one too.
+_OTHER_WORK = {"traine", "tutor", "annota", "labele", "labeli", "rater", "transc", "electr", "mechan", "civil", "chemic",
+               "cad", "cfd", "struct", "hvac", "biomed", "aerosp", "petrol", "mining", "nurse", "lawyer", "accoun"}
 _TITLE_STOP = {"and", "or", "of", "the", "a", "an", "in", "for", "to", "with", "at", "remote", "hybrid"}
 # Short, ambiguous terms that only count when written exactly (not as part of prose).
 _CASE_SENSITIVE = {"go": r"\bGo\b|\bGolang\b", "r": r"\bR\b(?![&'])", "rest": r"\bREST(?:ful)?\b", "rag": r"\bRAG\b"}
@@ -160,8 +165,11 @@ def title_match(title: str, profile: CandidateProfile) -> float:
         match = 2 * len(role & words) / (len(role) + len(words))
         if words & _MANAGEMENT and not role & _MANAGEMENT:
             match *= 0.5
+        if (words & _OTHER_WORK) - role:
+            match *= 0.3
         best = max(best, match)
-    if best < MIN_TITLE_MATCH and not (words & _MANAGEMENT and not any(r & _MANAGEMENT for r in profile.role_terms)):
+    off_track = any((words & _OTHER_WORK) - r for r in profile.role_terms) and not any(words & _OTHER_WORK & r for r in profile.role_terms)
+    if best < MIN_TITLE_MATCH and not off_track and not (words & _MANAGEMENT and not any(r & _MANAGEMENT for r in profile.role_terms)):
         from app.services.matching_semantics import similarity
         semantic, _ = similarity("; ".join(profile.roles), title, profile.owner)
         if semantic is not None and semantic >= 0.58:
@@ -177,6 +185,8 @@ def score_posting(title: str, description: str, profile: CandidateProfile) -> Fi
     matched = [term for term in mentioned if term in profile.skills or f" {term} " in profile.resume_text]
     missing = [term for term in mentioned if term not in matched]
     coverage = min(1.0, (len(matched) + 1) / (len(mentioned) + 2) / FULL_COVERAGE)
+    if len(mentioned) <= 1:
+        coverage = min(coverage, 0.5)          # one named skill is too little evidence for a strong fit
     lexical = 100 * (TITLE_WEIGHT * t_match + SKILL_WEIGHT * coverage)
     from app.services.matching_semantics import similarity
     semantic, model = similarity(profile.resume_text, raw, profile.owner)
@@ -224,6 +234,8 @@ def region_flag(location: str, country: str | None) -> str | None:
     terms = [c] + REGION_ALIASES.get(c, []) + [k for k, v in REGION_ALIASES.items() if c in v]
     if any(re.search(rf"(?<![a-z]){re.escape(t)}(?![a-z])", text) for t in terms):
         return None
+    if text in {"eligibility unknown", "unknown"}:
+        return "Remote, but the posting doesn't say which countries can apply"
     return f"Remote, but only open to candidates in {where}"
 
 

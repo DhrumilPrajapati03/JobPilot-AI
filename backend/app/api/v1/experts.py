@@ -101,6 +101,13 @@ class ResearchIn(BaseModel):
     urls: list[HttpUrl] = Field(default_factory=list, max_length=4)
 
 
+@router.get("/scout/jobs")
+async def scout_jobs(days: int = 14, user: CurrentUser = Depends(get_current_user)):
+    """Every job Scout found and scored recently, strong or weak, with why each one scored as it did."""
+    from app.experts import scout_jobs as jobs
+    return await asyncio.to_thread(jobs.found, user.id, max(1, min(days, 60)))
+
+
 @router.post("/scout/run", status_code=202)
 async def run_scout(user: CurrentUser = Depends(get_current_user)):
     _require_worker()
