@@ -78,3 +78,17 @@ def test_scout_and_inbox_run_without_a_case(owner):
     out = say(uid, "inbox", "Check Gmail now")
     inputs = get_db().fetch("select inputs from public.agent_runs where id = %s::uuid", [out["run_id"]])[0][0]
     assert inputs["agent"] == "inbox" and inputs["task"] == "poll" and out["case_id"] is None
+
+
+def test_experts_answer_from_their_own_data(owner):
+    from app.experts.chat_knowledge import knowledge
+    uid, use = owner
+    get_db().fetch("""insert into public.job_sources (user_id, ats, slug, enabled) values (%s::uuid, 'lever', 'acme', true),
+                      (%s::uuid, 'greenhouse', 'globex', false)""", [uid, uid])
+    k = knowledge(uid, "scout")
+    assert "Lever: acme" in k and "Switched off: Greenhouse: globex" in k and "at least 80" in k
+    model = use(chat.Turn(reply="I follow Lever: acme."))
+    say(uid, "scout", "which boards are you scanning?")
+    assert "Lever: acme" in model.prompts[0][0].content                              # the expert sees its own boards
+    case = cases.create_case(uid, company="Acme", role="ML Engineer")
+    assert "haven't made a company brief" in knowledge(uid, "researcher", case["id"])
