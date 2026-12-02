@@ -71,7 +71,7 @@ SUGGESTED_BOARDS = [
     _board("global", "ashby", "ramp", "Ramp"),
 ]
 def _source_name(ats: str, slug: str) -> str:
-    return MCP_SOURCES[slug].name if ats == "mcp" else ATS_NAMES[ats]
+    return (MCP_SOURCES[slug].name if slug in MCP_SOURCES else "Your MCP server") if ats == "mcp" else ATS_NAMES[ats]
 
 
 _CATALOG = {(b["ats"], b["slug"]): b for b in SUGGESTED_BOARDS}

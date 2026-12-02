@@ -19,6 +19,7 @@ export const Login = lazy(() => import('./Login'));
 export const Cases = lazy(() => import('./jobdots/Cases'));
 export const CaseThread = lazy(() => import('./jobdots/CaseThread'));
 export const Approvals = lazy(() => import('./jobdots/Approvals'));
+export const Integrations = lazy(() => import('./jobdots/Integrations'));
 export const Contacts = lazy(() => import('./jobdots/Contacts'));
 export const AnswerBank = lazy(() => import('./jobdots/AnswerBank'));
 export const Dashboard = lazy(() => import('./jobdots/Dashboard'));

@@ -5,6 +5,7 @@ import { ROUTES } from './lib/constants'
 import { useAuthStore } from './stores/auth-store'
 import {
   Approvals,
+  Integrations,
   CaseThread,
   Dashboard,
   ExpertPage,
@@ -43,6 +44,7 @@ function App() {
           <Route path={ROUTES.CASES} element={<Navigate to="/experts/scout?tab=cases" replace />} />
           <Route path={ROUTES.CASE} element={<CaseThread />} />
           <Route path={ROUTES.APPROVALS} element={<Approvals />} />
+          <Route path={ROUTES.INTEGRATIONS} element={<Integrations />} />
           <Route path={ROUTES.CONTACTS} element={<Navigate to="/experts/recon?tab=contacts" replace />} />
           <Route path={ROUTES.ANSWERS} element={<Navigate to="/experts/answerer?tab=answers" replace />} />
           <Route path={ROUTES.DASHBOARD} element={<Navigate to="/" replace />} />

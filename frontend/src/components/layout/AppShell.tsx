@@ -23,7 +23,7 @@ export function AppShell() {
   const { isAuthenticated, loading } = useAuth();
   const { pathname } = useLocation();
   const isChat = pathname.startsWith(ROUTES.CHAT);
-  const jobdots: [RegExp, string][] = [[/^\/$/, 'Dashboard'], [/^\/cases\/./, 'Case'], [/^\/cases$/, 'Cases'], [/^\/approvals/, 'Approvals'],
+  const jobdots: [RegExp, string][] = [[/^\/$/, 'Dashboard'], [/^\/cases\/./, 'Case'], [/^\/cases$/, 'Cases'], [/^\/approvals/, 'Approvals'], [/^\/integrations/, 'Integrations'],
     [/^\/contacts/, 'Contacts'], [/^\/answers/, 'Answer bank'], [/^\/dashboard/, 'Dashboard'], [/^\/experts\//, 'Expert']];
   const pageName = jobdots.find(([re]) => re.test(pathname))?.[1] || NAV_ITEMS.find(item=>item.path===pathname)?.label || (pathname.startsWith('/applications/')?'Application workspace':'Workspace');
   const shellRef=useRef<HTMLDivElement>(null);

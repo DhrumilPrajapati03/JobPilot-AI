@@ -19,11 +19,15 @@ def _money(band: dict | None) -> str:
 
 def _scout(db, user_id: str) -> list[str]:
     from app.services.job_boards import ATS_NAMES, MCP_SOURCES
-    boards = db.fetch("""select ats, slug, enabled, origin from public.job_sources where user_id = %s::uuid
-                         order by origin, ats, slug""", [user_id])
+    rows = db.fetch("""select ats, slug, enabled, origin, company from public.job_sources where user_id = %s::uuid
+                       order by origin, ats, slug""", [user_id])
+    labels = {(a, s): c for a, s, e, o, c in rows}
+    boards = [(a, s, e, o) for a, s, e, o, c in rows]
 
     def name(a, s):
-        return f"{MCP_SOURCES[s].name} (MCP job server)" if a == "mcp" and s in MCP_SOURCES else f"{ATS_NAMES.get(a, a)}: {s}"
+        if a == "mcp":
+            return f"{MCP_SOURCES[s].name if s in MCP_SOURCES else labels.get((a, s)) or 'Your server'} (MCP job server)"
+        return f"{ATS_NAMES.get(a, a)}: {s}"
     mine = [name(a, s) for a, s, e, o in boards if e and o == "you"]
     found = [name(a, s) for a, s, e, o in boards if e and o == "search"]
     sources = [name(a, s) for a, s, e, o in boards if e and o == "mcp"]
