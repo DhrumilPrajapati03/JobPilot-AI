@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Gauge, Inbox, LogOut, Monitor, Moon, Sun, X } from 'lucide-react';
+import { Gauge, Inbox, LogOut, Plug, Monitor, Moon, Sun, X } from 'lucide-react';
 import { NAV_ITEMS, ROUTES } from '../../lib/constants';
 import { useAuth } from '../../hooks/use-auth';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../lib/theme';
@@ -22,6 +22,7 @@ const NEXT_THEME: Record<ThemePreference, ThemePreference> = { system: 'light', 
 const PLACES = [
   { label: 'Dashboard', path: ROUTES.HOME, icon: Gauge },
   { label: 'Approvals', path: ROUTES.APPROVALS, icon: Inbox },
+  { label: 'Integrations', path: ROUTES.INTEGRATIONS, icon: Plug },
 ];
 
 const close = () => useUIStore.getState().setSidebarOpen(false);

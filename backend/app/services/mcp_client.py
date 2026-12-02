@@ -22,19 +22,36 @@ class MCPError(RuntimeError):
 
 
 class MCPClient:
-    def __init__(self, url: str, client: httpx.AsyncClient, *, headers: dict | None = None):
-        self.url, self.client = url, client
+    def __init__(self, url: str, client: httpx.AsyncClient, *, headers: dict | None = None, pinned: bool = False):
+        """`pinned`: for servers you added yourself. Every call re-checks that the URL is HTTPS and
+        resolves only to public addresses, then connects to that checked address (no DNS rebinding)."""
+        self.url, self.client, self.pinned = url, client, pinned
         self.headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", **(headers or {})}
         self.session: str | None = None
         self._ids = itertools.count(1)
         self._ready = False
+
+    async def _send(self, body: dict, headers: dict) -> httpx.Response:
+        if not self.pinned:
+            return await self.client.post(self.url, json=body, headers=headers)
+        from app.services.safe_fetch import UnsafeURL, public_target
+        if not self.url.lower().startswith("https://"):
+            raise MCPError("Only HTTPS MCP servers can be added.")
+        try:
+            original, address = await public_target(self.url)
+        except UnsafeURL as exc:
+            raise MCPError(str(exc).replace("job URL", "server address").replace("Job URLs", "Server addresses")) from exc
+        host = original.raw_host.decode("ascii")
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as own:
+            return await own.post(original.copy_with(host=address), json=body, headers={**headers, "Host": host},
+                                  extensions={"sni_hostname": host})
 
     async def _post(self, body: dict) -> dict | None:
         headers = dict(self.headers)
         if self.session:
             headers["Mcp-Session-Id"] = self.session
         try:
-            response = await self.client.post(self.url, json=body, headers=headers)
+            response = await self._send(body, headers)
         except httpx.HTTPError as exc:
             raise MCPError(f"Couldn't reach the MCP server ({type(exc).__name__}).") from exc
         if response.status_code in (401, 403):

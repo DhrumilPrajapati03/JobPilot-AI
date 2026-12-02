@@ -33,6 +33,7 @@ export const ROUTES = {
   CASES: '/cases',
   CASE: '/cases/:id',
   APPROVALS: '/approvals',
+  INTEGRATIONS: '/integrations',
   CONTACTS: '/contacts',
   ANSWERS: '/answers',
   DASHBOARD: '/dashboard',

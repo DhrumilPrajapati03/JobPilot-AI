@@ -372,3 +372,18 @@ body { background: var(--background); }
 .jd-react { border: 0; background: transparent; color: var(--muted-foreground); padding: 3px 5px; border-radius: 6px; cursor: pointer; }
 .jd-react:hover { color: var(--foreground); background: var(--secondary); }
 .jd-react[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+
+/* Integrations */
+.jd-int-detail { font-size: 0.8125rem; color: var(--foreground); }
+.jd-int-add { display: grid; gap: 10px; margin-top: 18px; padding: 16px; border: 1px dashed var(--border); border-radius: 12px; }
+.jd-int-add h3 { margin: 0; }
+.jd-int-fields { display: grid; gap: 10px; grid-template-columns: 2fr 1fr 1fr; }
+.jd-int-fields label { display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 600; min-width: 0; }
+.jd-int-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.jd-int-result { font-size: 0.875rem; border-left: 3px solid var(--border); padding-left: 12px; }
+.jd-int-result p { margin: 0 0 6px; }
+.jd-int-result ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.jd-int-result li { display: grid; }
+.jd-int-result code { font-size: 0.8125rem; }
+@media (max-width: 720px) { .jd-int-fields { grid-template-columns: 1fr; } }
+.jd-int-fields label small { display: inline; font-weight: 400; margin-left: 2px; }

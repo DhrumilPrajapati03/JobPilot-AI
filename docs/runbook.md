@@ -27,7 +27,8 @@ Set `kill_switch: true` in `config/policy.yaml`. Courier then refuses every emai
 | No Telegram approvals or alerts | `cd backend && python scripts/connect_telegram.py`, then `docker compose up -d telegram`. |
 | Recon or Comp Analyst: "search isn't configured" or "rate limit" | Check `BRAVE_API_KEY` in the root `.env`. Daily search caps are in `policy.yaml` (`recon_searches_per_day`, `comp_searches_per_day`, `scout_searches_per_day`). |
 | Scout follows boards you don't want | Boards Scout found on the web show "found by Scout on the web" in Jobs → Boards; switch them off there. Lower `scout_new_boards_per_day` (0 stops it). |
-| A job source (MCP) shows an error | Jobicy is a public MCP server at jobicy.com/mcp; errors are usually its outage. Switch the source off in Jobs → Boards until it returns. |
+| A job source (MCP) shows an error | Integrations → Job servers shows each server's last error. Jobicy (jobicy.com/mcp) errors are usually its outage; untick it until it returns. |
+| Adding your own MCP job server | Integrations → Add a server → Test server. It must be HTTPS on a public address (private and local addresses are refused, and every call is re-checked and pinned to the checked address). The test shows sample jobs; Add server only appears when it works. If the wrong tool is picked, type the search tool's name. Up to 5 servers. |
 | Experts fail with "models are at their usage limit" | Groq's free tier has a daily token budget per model. The chain falls back to smaller models; wait for the reset or raise the plan. |
 
 ## Backups and restore

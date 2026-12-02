@@ -87,6 +87,7 @@ class FetchOptions:
     keep: Callable[[str, str], bool] | None = None
     queries: list[str] = field(default_factory=list)
     country: str | None = None
+    config: dict = field(default_factory=dict)          # the source's own settings (an MCP server you added)
 
 
 def parse_board(value: str, ats: str | None = None) -> tuple[str, str]:
@@ -437,16 +438,61 @@ MCP_SOURCES = {
     ),
 }
 MAX_MCP_DETAILS = 15
+_LIST_KEYS = ("jobs", "results", "data", "items", "postings", "listings")
+
+
+def _first(job: dict, *keys: str) -> str:
+    for k in keys:
+        v = job.get(k)
+        if isinstance(v, dict):
+            v = v.get("name") or v.get("title") or ""
+        if isinstance(v, list):
+            v = ", ".join(str(x) for x in v if isinstance(x, (str, int)))
+        if v not in (None, ""):
+            return str(v).strip()
+    return ""
+
+
+def find_jobs(result) -> list[dict]:
+    """The list of job objects in an MCP tool's result, wherever the server put it."""
+    if isinstance(result, list):
+        return [j for j in result if isinstance(j, dict)]
+    if isinstance(result, dict):
+        for k in _LIST_KEYS:
+            if k in result:
+                found = find_jobs(result[k])
+                if found:
+                    return found
+    return []
+
+
+def custom_source(slug: str, config: dict) -> MCPSource | None:
+    """An MCP job server you added: its search tool is called with your role as the query."""
+    url, tool, arg = config.get("url") or "", config.get("tool") or "", config.get("query_arg") or "query"
+    if not (url and tool):
+        return None
+
+    def posting(job: dict) -> Posting:
+        link = _first(job, "url", "link", "applyUrl", "apply_url", "job_url", "jobUrl", "redirect_url")
+        ident = _first(job, "id", "guid", "job_id", "jobId") or link or _first(job, "title", "jobTitle")
+        where = _first(job, "location", "jobGeo", "candidate_required_location", "locations", "region")
+        remote = True if "remote" in where.lower() else None
+        return Posting(ats="mcp", external_id=f"{slug}:{ident}"[:300], company=_first(job, "company", "companyName", "company_name", "organization", "employer"),
+                       title=html.unescape(_first(job, "title", "jobTitle", "job_title", "position", "name")),
+                       location=where or "Location not given", remote=remote, url=link, posted_at=_first(job, "pubDate", "posted_at", "date", "created_at") or None,
+                       description=_html_to_text(_first(job, "description", "jobDescription", "excerpt", "jobExcerpt", "snippet", "summary"))[:MAX_DESCRIPTION_CHARS])
+    return MCPSource(name=config.get("name") or "Your MCP server", url=url, search=lambda role: (tool, {arg: role}), jobs=find_jobs, posting=posting)
 
 
 async def _mcp(client: httpx.AsyncClient, slug: str, opts: FetchOptions) -> tuple[str, list[Posting]]:
     from app.services.mcp_client import MCPClient, MCPError
-    source = MCP_SOURCES.get(slug)
+    custom = slug.startswith("custom-")
+    source = custom_source(slug, opts.config) if custom else MCP_SOURCES.get(slug)
     if source is None:
         raise BoardError(f"JobDots doesn't know the job source '{slug}'.")
     if not opts.queries:
         raise BoardError(f"Add your target roles in Profile → Preferences so JobDots knows what to search {source.name} for.")
-    server = MCPClient(source.url, client, headers=HEADERS)
+    server = MCPClient(source.url, client, headers=HEADERS, pinned=custom)
 
     async def search(role: str) -> list[Posting]:
         tool, args = source.search(role)
@@ -454,7 +500,7 @@ async def _mcp(client: httpx.AsyncClient, slug: str, opts: FetchOptions) -> tupl
             found = source.jobs(await server.call(tool, args))
         except MCPError as e:
             raise BoardError(f"{source.name}: {e}") from e
-        return [source.posting(job) for job in found if isinstance(job, dict)]
+        return [p for p in (source.posting(job) for job in found if isinstance(job, dict)) if p.title]
 
     results: dict[str, Posting] = {}
     for role in opts.queries[:MAX_QUERIES]:

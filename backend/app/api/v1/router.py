@@ -18,6 +18,7 @@ from app.api.v1 import (
     crm,
     dashboard,
     health,
+    integrations,
     answer_bank,
     sidepanel,
     discovery,
@@ -36,6 +37,7 @@ api_v1_router.include_router(cases.router, prefix="/cases", tags=["Cases and act
 api_v1_router.include_router(experts.router, prefix="/experts", tags=["Experts"])
 api_v1_router.include_router(dashboard.router, prefix="/dashboard", tags=["Dashboards"])
 api_v1_router.include_router(health.router, prefix="/health", tags=["Health"])
+api_v1_router.include_router(integrations.router, prefix="/integrations", tags=["Integrations"])
 
 api_v1_router.include_router(
     auth.router,
