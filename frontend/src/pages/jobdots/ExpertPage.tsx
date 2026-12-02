@@ -8,6 +8,7 @@ import { useRoster } from '../../jobdots/api';
 import { Chip, when } from '../../jobdots/cards';
 import { CustomEditor } from './CustomExpert';
 import { ExpertChat } from './ExpertChat';
+import { MemoryPanel, ModelSetting, SchedulesPanel, type Routine } from '../../jobdots/ExpertPanels';
 
 // Each expert's own work lives on its page: Scout's jobs and cases, Answerer's answer bank, Recon's contacts.
 const FoundJobs = lazy(() => import('./FoundJobs'));
@@ -23,14 +24,8 @@ const WORK: Record<string, Tab[]> = {
 
 interface Detail {
   spec: { id: string; name: string; role: string; description: string; policy_notes: string; status: string; tools: string[]; action_kinds: string[]; owner: string };
-  routines: { key: string; name: string; schedule: { kind: string; hour?: number; minute?: number; weekday?: number }; enabled: boolean; last_run_at: string | null }[];
+  routines: Routine[];
   steps: { id: number; kind: string; summary: string; case_id: string | null; at: string }[];
-}
-
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-function schedule(s: Detail['routines'][number]['schedule']) {
-  const at = `${String(s.hour ?? 0).padStart(2, '0')}:${String(s.minute ?? 0).padStart(2, '0')}`;
-  return s.kind === 'daily' ? `every day at ${at}` : s.kind === 'weekly' ? `every ${DAYS[s.weekday ?? 0]} at ${at}` : s.kind;
 }
 
 export default function ExpertPage() {
@@ -38,7 +33,7 @@ export default function ExpertPage() {
   const detail = useQuery({ queryKey: ['jd', 'expert', id], queryFn: () => api.get<Detail>(`/experts/${id}`), refetchInterval: 5000 });
   const live = (useRoster().data ?? []).find(e => e.id === id);
   const [params, setParams] = useSearchParams();
-  const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []), { id: 'about', label: 'About' }];
+  const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []), { id: 'memory', label: 'Memory' }, { id: 'schedules', label: 'Schedules' }, { id: 'about', label: 'About' }];
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'chat';
   const setTab = (t: string) => setParams(t === 'chat' ? {} : { tab: t }, { replace: true });
   const work = tabs.find(t => t.id === tab)?.body;
@@ -56,13 +51,14 @@ export default function ExpertPage() {
         </div>
       </header>
       {tab === 'chat' ? <ExpertChat expert={spec.id} name={spec.name} role={spec.role} />
+        : tab === 'memory' ? <MemoryPanel expert={spec.id} name={spec.name} />
+        : tab === 'schedules' ? <SchedulesPanel expert={spec.id} routines={routines} />
         : work ? <Suspense fallback={<p className="jd-meta">Opening…</p>}>{work()}</Suspense> : <>
       {spec.owner === 'user' && <CustomEditor id={spec.id} />}
       {spec.description && spec.owner !== 'user' && <p>{spec.description}</p>}
       {spec.policy_notes && <p className="jd-meta">{spec.policy_notes}</p>}
-      {routines.length > 0 && <section><h2>Routines</h2><ul className="jd-list">{routines.map(r => <li key={r.key}>
-        <span>{r.name} <span className="jd-meta">{schedule(r.schedule)}</span></span>
-        <Chip tone={r.enabled ? 'ok' : 'quiet'}>{!r.enabled ? 'Paused' : r.last_run_at ? `Ran ${when(r.last_run_at)}` : 'Scheduled'}</Chip></li>)}</ul></section>}
+      <ModelSetting expert={spec.id} />
+      {routines.length > 0 && <p className="jd-meta">{routines.length} routine{routines.length === 1 ? '' : 's'} on a schedule: see <button className="jd-link" onClick={() => setTab('schedules')}>Schedules</button>.</p>}
       <section><h2>Recent steps</h2>
         {steps.length === 0 ? <p className="jd-empty">Nothing yet.</p> :
           <ol className="jd-timeline">{steps.map(s => <li key={s.id} className="jd-tl-event"><div className="jd-event">

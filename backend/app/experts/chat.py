@@ -44,6 +44,12 @@ Never claim to have sent, applied or contacted anyone: other steps and the perso
 What you know (your own data; answer from it, never ask the person for it):
 {knowledge}
 
+What you remember about the person (follow it):
+{memories}
+If the person tells you something lasting about how they want you to work or what they want
+(always, never, prefer, remember), put it in remember as one short sentence about them, for
+example "Wants remote roles in Europe too". Otherwise leave remember empty.
+
 What you did recently:
 {steps}
 
@@ -59,6 +65,7 @@ class Turn(BaseModel):
     case_id: str = ""
     jd_text: str = ""
     show_jobs: bool = False
+    remember: str = ""
 
 
 # Typed cards an expert can attach to its reply (rendered by the app, not written as prose).
@@ -87,9 +94,9 @@ def _context(user_id: str, agent: str) -> tuple[str, str, int]:
 def thread(user_id: str, agent: str, after: int = 0, limit: int = 60) -> dict:
     """Messages (newest last) and, for each run a reply started or a routine ran, its live steps."""
     db = get_db(user_id)
-    rows = db.fetch("""select id, role, text, case_id::text, run_id::text, created_at, card from public.expert_message
+    rows = db.fetch("""select id, role, text, case_id::text, run_id::text, created_at, card, reaction from public.expert_message
                        where user_id = %s::uuid and agent = %s and id > %s order by id desc limit %s""", [user_id, agent, after, limit])
-    messages = [dict(zip(("id", "role", "text", "case_id", "run_id", "at", "card"), r)) for r in reversed(rows)]
+    messages = [dict(zip(("id", "role", "text", "case_id", "run_id", "at", "card", "reaction"), r)) for r in reversed(rows)]
     for m in messages:
         if m["role"] == "expert":
             m["text"] = clean_reply(m["text"])
@@ -148,14 +155,19 @@ async def reply(user_id: str, spec, text: str, case_hint: str | None = None) -> 
     extra = ("or put a pasted job description in jd_text to open a new case" if "jd" in can else
              "or leave case_id empty when the work isn't for one case" if "none" in can else
              "" if can else "; you can't start work from chat")
+    from app.experts import memory
     from app.experts.chat_knowledge import knowledge
+    try:
+        remembered = "\n".join(f"- {m}" for m in await asyncio.to_thread(memory.recall, user_id, agent, text))
+    except Exception:
+        remembered = ""
     try:
         known = await asyncio.to_thread(knowledge, user_id, agent, case_hint)
     except Exception:
         known = ""
     system = PROMPT.format(name=spec.name, role=spec.role, description=spec.description or "", extra=extra, steps=steps,
                            cases=open_cases, waiting=waiting, knowledge=known or "(nothing beyond the lists below)",
-                           cards=CARDS.get(agent, ""))
+                           cards=CARDS.get(agent, ""), memories=remembered or "(nothing yet)")
     if case_hint:
         system += f"\n\nThe person is asking about case {case_hint}."
     from app.experts.researcher import chat_model
@@ -191,6 +203,10 @@ async def reply(user_id: str, spec, text: str, case_hint: str | None = None) -> 
             f"{c['blocked']} held back by your rules.")
     if not turn.reply:
         turn.reply = "On it." if run_id else "Here's what I found." if card else "Could you say a bit more?"
+    if turn.remember.strip() and memory.sounds_lasting(text):
+        kept = await asyncio.to_thread(memory.add, user_id, agent, turn.remember.strip()[:300], "chat")
+        if kept and card is None:
+            card = {"kind": "memory", "text": kept["text"]}
     saved = await asyncio.to_thread(_save, user_id, agent, "expert", turn.reply, case_id, run_id, card)
     return {"id": saved["id"], "text": turn.reply, "run_id": run_id, "case_id": case_id, "card": card,
             "at": datetime.now(timezone.utc).isoformat()}

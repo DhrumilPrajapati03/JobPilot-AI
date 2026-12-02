@@ -193,16 +193,23 @@ async def supervise_case(case_id: str, user: CurrentUser = Depends(get_current_u
 
 
 class RoutineIn(BaseModel):
-    enabled: bool
+    enabled: bool | None = None
+    hour: int | None = Field(default=None, ge=0, le=23)       # daily and weekly routines: the local hour it runs
 
 
 @router.patch("/routines/{routine_id}")
 async def toggle_routine(routine_id: str, body: RoutineIn, user: CurrentUser = Depends(get_current_user)):
-    rows = await asyncio.to_thread(get_db(user.id).fetch, """update public.routine set enabled = %s
-        where id = %s::uuid and user_id = %s::uuid returning key, enabled""", [body.enabled, routine_id, user.id])
+    """Pause or resume a routine, or move a daily or weekly one to another hour."""
+    db = get_db(user.id)
+    rows = await asyncio.to_thread(db.fetch, """update public.routine set
+            enabled = coalesce(%s, enabled),
+            schedule = case when %s::int is not null and schedule->>'kind' in ('daily','weekly')
+                            then jsonb_set(schedule, '{hour}', to_jsonb(%s::int)) else schedule end
+        where id = %s::uuid and user_id = %s::uuid returning key, enabled, schedule""",
+                                   [body.enabled, body.hour, body.hour, routine_id, user.id])
     if not rows:
         raise HTTPException(404, "Routine not found")
-    return {"key": rows[0][0], "enabled": rows[0][1]}
+    return {"key": rows[0][0], "enabled": rows[0][1], "schedule": rows[0][2]}
 
 
 # --- MVP: paste a JD, get a tailored PDF and a recruiter email to approve -------------------
@@ -323,7 +330,92 @@ async def chat_send(agent_id: str, body: ChatIn, user: CurrentUser = Depends(get
             _require_worker()
         except HTTPException:
             pass                      # it can still answer; runs wait for the worker
+    from app.experts import memory
+    spec = await asyncio.to_thread(memory.apply, spec, user.id)
     return await chat.reply(user.id, spec, body.text, body.case_id)
+
+
+class ReactionIn(BaseModel):
+    reaction: str | None = Field(default=None, pattern=r"^(up|down)$")
+
+
+@router.put("/{agent_id}/chat/{message_id}/reaction")
+async def chat_react(agent_id: str, message_id: int, body: ReactionIn, user: CurrentUser = Depends(get_current_user)):
+    rows = await asyncio.to_thread(get_db(user.id).fetch, """update public.expert_message set reaction = %s
+        where id = %s and user_id = %s::uuid and agent = %s and role = 'expert' returning id""", [body.reaction, message_id, user.id, agent_id])
+    if not rows:
+        raise HTTPException(404, "Message not found")
+    return {"id": message_id, "reaction": body.reaction}
+
+
+# --- memory, settings and run history per expert -------------------------------------------------
+
+class MemoryIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    everyone: bool = False
+
+
+@router.get("/{agent_id}/memory")
+async def memory_list(agent_id: str, q: str = "", user: CurrentUser = Depends(get_current_user)):
+    from app.experts import memory
+    return {"memories": await asyncio.to_thread(memory.list_memories, user.id, agent_id, q[:200])}
+
+
+@router.post("/{agent_id}/memory", status_code=201)
+async def memory_add(agent_id: str, body: MemoryIn, user: CurrentUser = Depends(get_current_user)):
+    from app.experts import memory
+    saved = await asyncio.to_thread(memory.add, user.id, "" if body.everyone else agent_id, body.text)
+    if saved is None:
+        raise HTTPException(409, "Already remembered, or this expert's memory is full (150). Delete some first.")
+    return saved
+
+
+@router.delete("/{agent_id}/memory/{memory_id}")
+async def memory_forget(agent_id: str, memory_id: int, user: CurrentUser = Depends(get_current_user)):
+    from app.experts import memory
+    if not await asyncio.to_thread(memory.forget, user.id, memory_id):
+        raise HTTPException(404, "Memory not found")
+    return {"forgotten": memory_id}
+
+
+class SettingsIn(BaseModel):
+    model: str = Field(default="", max_length=120)
+
+
+@router.get("/{agent_id}/settings")
+async def settings_get(agent_id: str, user: CurrentUser = Depends(get_current_user)):
+    from app.experts import memory
+    from app.experts.spec import load_spec
+    spec = await asyncio.to_thread(load_spec, get_db(user.id), agent_id)
+    if spec is None:
+        raise HTTPException(404, "Unknown expert")
+    uses = spec.model.provider != "none"
+    return {"uses_model": uses, "model": await asyncio.to_thread(memory.get_model, user.id, agent_id) if uses else "",
+            "options": memory.model_options() if uses else []}
+
+
+@router.put("/{agent_id}/settings")
+async def settings_put(agent_id: str, body: SettingsIn, user: CurrentUser = Depends(get_current_user)):
+    from app.experts import memory
+    try:
+        return {"model": await asyncio.to_thread(memory.set_model, user.id, agent_id, body.model)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/{agent_id}/runs")
+async def run_history(agent_id: str, user: CurrentUser = Depends(get_current_user)):
+    """This expert's recent runs: what started each one, how it ended, and its last words."""
+    from app.api.v1.dashboard import clean_error
+    rows = await asyncio.to_thread(get_db(user.id).fetch, """
+        select r.id::text, r.inputs->>'trigger', r.inputs->>'task', r.status, r.created_at, r.updated_at, r.last_error, c.company,
+               (select s.summary from public.run_step s where s.run_id = r.id and s.kind in ('note','artifact') order by s.id desc limit 1)
+        from public.agent_runs r left join public.job_case c on c.id = r.case_id
+        where r.user_id = %s::uuid and r.kind = 'agent' and r.inputs->>'agent' = %s order by r.created_at desc limit 30""",
+                                   [user.id, agent_id])
+    return {"runs": [{"id": i, "trigger": t or "", "task": task or "", "status": st, "started_at": c, "updated_at": u,
+                      "error": clean_error(e) if st == "failed" else "", "company": co, "result": res or ""}
+                     for i, t, task, st, c, u, e, co, res in rows]}
 
 
 # --- custom experts (Day 14): write, preview, dry-run, activate ----------------------------------
