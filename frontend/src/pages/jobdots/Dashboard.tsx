@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { useDashboard, useHealth } from '../../jobdots/api';
 import { Chip, expertName, when } from '../../jobdots/cards';
 import { AskSupervisor, NeedsYou } from './Command';
+import { LiveAgents } from '../../jobdots/LiveMap';
+import { useCases } from '../../jobdots/api';
 
 const STEPS: [string, string][] = [['found', 'Found'], ['tailored', 'Tailored'], ['applied', 'Applied'], ['replied', 'Replied'], ['interviews', 'Interviews']];
 
@@ -15,14 +17,16 @@ function Meter({ label, used, cap, unit = '' }: { label: string; used: number; c
 
 export default function Dashboard() {
   const d = useDashboard();
+  const cases = useCases();
   const health = useHealth();
-  if (d.isLoading) return <div className="jd-page"><p className="jd-meta">Loading the numbers…</p></div>;
+  if (d.isLoading) return <div className="jd-page jd-page-wide"><p className="jd-meta">Loading the numbers…</p></div>;
   if (!d.data) return <div className="jd-page"><p className="jd-empty">The dashboard couldn't load. Is the API running?</p></div>;
   const { pipeline, ops, approvals } = d.data;
   const runs = ops.runs_last_day;
   return (
     <div className="jd-page">
       <header className="jd-page-head"><h1>Dashboard</h1></header>
+      <LiveAgents newcomer={cases.isSuccess && cases.data.filter(c => !c.legacy).length === 0} />
       <AskSupervisor />
       <NeedsYou />
 
