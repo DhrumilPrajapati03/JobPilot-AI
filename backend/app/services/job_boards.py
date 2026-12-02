@@ -21,6 +21,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 ATS_NAMES = {
+    "careers": "Careers page",
     "greenhouse": "Greenhouse",
     "lever": "Lever",
     "ashby": "Ashby",
@@ -87,7 +88,8 @@ class FetchOptions:
     keep: Callable[[str, str], bool] | None = None
     queries: list[str] = field(default_factory=list)
     country: str | None = None
-    config: dict = field(default_factory=dict)          # the source's own settings (an MCP server you added)
+    config: dict = field(default_factory=dict)
+    user_id: str = ""                                   # whose agent browser reads careers pages          # the source's own settings (an MCP server you added)
 
 
 def parse_board(value: str, ats: str | None = None) -> tuple[str, str]:
@@ -105,12 +107,15 @@ def parse_board(value: str, ats: str | None = None) -> tuple[str, str]:
         if value.lower() in MCP_SOURCES:
             return "mcp", value.lower()
         raise BoardError(f"JobDots can read these job sources: {', '.join(s.name for s in MCP_SOURCES.values())}.")
-    if ats in ATS_NAMES and re.fullmatch(r"[\w.-]+", value):
+    if ats in ATS_NAMES and ats != "careers" and re.fullmatch(r"[\w.-]+", value):
         return ats, value.lower()
+    if ats in (None, "careers") and re.fullmatch(r"(https?://)?[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?", value, re.I):
+        # Any other careers page: Scout reads it in the agent browser.
+        from app.services.careers_pages import careers_url, slug_for
+        return "careers", slug_for(careers_url(value))
     raise BoardError(
-        "That isn't a job board JobPilot can read. Paste a link like boards.greenhouse.io/stripe, "
-        "jobs.lever.co/paytm, jobs.ashbyhq.com/sarvam or careers.smartrecruiters.com/swiggy. "
-        "Companies with their own careers site (for example Zomato and Blinkit) don't publish a public feed."
+        "That isn't a link JobDots can read. Paste a careers page link, like boards.greenhouse.io/stripe "
+        "or a company's own careers site such as careers.example.com/jobs."
     )
 
 
@@ -521,6 +526,18 @@ async def _mcp(client: httpx.AsyncClient, slug: str, opts: FetchOptions) -> tupl
     return source.name, list(results.values())
 
 
+async def _careers(client: httpx.AsyncClient, slug: str, opts: FetchOptions) -> tuple[str, list[Posting]]:
+    """A careers page with no feed, read in the agent browser (app/services/careers_pages.py)."""
+    from app.services import careers_pages
+    company, postings, blocked = await careers_pages.fetch(opts.user_id, slug, opts.config, opts.keep)
+    if blocked:
+        from app.experts import handoffs
+        handoffs.record(opts.user_id, "scout", None, None, blocked)
+        host = re.sub(r"^https?://(www\.)?([^/]+).*$", r"\2", blocked["url"])
+        raise BoardError(f"Needs you: {handoffs.NEED[blocked['needs']]} on {host}. Take over from the Dashboard, then hand back.")
+    return company, postings
+
+
 _FETCHERS = {
     "greenhouse": _greenhouse,
     "lever": _lever,
@@ -529,6 +546,7 @@ _FETCHERS = {
     "himalayas": _himalayas,
     "remotive": _remotive,
     "mcp": _mcp,
+    "careers": _careers,
 }
 
 

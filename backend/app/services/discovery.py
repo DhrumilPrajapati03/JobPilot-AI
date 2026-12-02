@@ -247,7 +247,7 @@ async def _scan(supabase, user_id, user_token, user_email, auto_draft, source_id
     semaphore = asyncio.Semaphore(FETCH_CONCURRENCY)
     async with httpx.AsyncClient(timeout=TIMEOUT, headers=HEADERS, follow_redirects=True) as client:
         async def fetch(source):
-            opts = FetchOptions(keep=worth_details(source["ats"]), queries=profile.roles, country="India", config=source.get("config") or {})
+            opts = FetchOptions(keep=worth_details(source["ats"]), queries=profile.roles, country="India", config=source.get("config") or {}, user_id=user_id)
             async with semaphore:
                 try:
                     return source, await fetch_board(source["ats"], source["slug"], client, opts), None

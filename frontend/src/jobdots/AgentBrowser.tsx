@@ -4,11 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { Chip, when } from './cards';
 
-export interface Handoff { id: string; agent: string; case_id: string | null; url: string; title: string; need: 'captcha' | 'login'; shot: string; created_at: string; company: string | null }
+export interface Handoff { id: string; agent: string; case_id: string | null; url: string; title: string; need: Need; shot: string; created_at: string; company: string | null; detail?: ReviewDetail }
+type Need = 'captcha' | 'login' | 'form' | 'review';
+interface ReviewDetail { counts?: Record<string, number>; check?: string[]; attached_resume?: boolean }
 interface Recent { agent: string; summary: string; at: string; shot: string; url: string | null; run_id: string }
 interface BrowserInfo { configured: boolean; reachable: boolean; pages: { title: string; url: string }[]; view_url?: string; password?: string; recent: Recent[]; handoffs: Handoff[] }
 
-const NEED = { captcha: 'a check that you’re human', login: 'a sign-in' };
+const NEED: Record<Need, string> = { captcha: 'a check that you’re human', login: 'a sign-in', form: 'a page without the application form', review: 'a filled form' };
 const host = (u: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, '') : ''; } catch { return u ?? ''; } };
 const nameOf = (agent: string) => agent.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
@@ -29,34 +31,66 @@ function Shot({ name, alt }: { name: string; alt: string }) {
   return src ? <img className="jd-shot" src={src} alt={alt} /> : <div className="jd-shot jd-shot-wait">Loading screenshot…</div>;
 }
 
-function LiveView({ info, control }: { info: BrowserInfo; control: boolean }) {
+export function LiveView({ info, control }: { info: BrowserInfo; control: boolean }) {
   const q = new URLSearchParams({ autoconnect: '1', resize: 'scale', reconnect: '1', view_only: control ? '0' : '1', password: info.password ?? '' });
   return <iframe className="jd-live" title={control ? 'Agent browser, you are in control' : 'Agent browser, watching'} src={`${info.view_url}?${q}`} />;
 }
 
 export function HandoffCard({ h, info, onTakeOver, active }: { h: Handoff; info?: BrowserInfo; onTakeOver?: () => void; active?: boolean }) {
   const qc = useQueryClient();
-  const done = () => qc.invalidateQueries({ queryKey: ['jd', 'browser'] });
+  const done = () => { qc.invalidateQueries({ queryKey: ['jd', 'browser'] }); qc.invalidateQueries({ queryKey: ['jd', 'case'] }); };
   const back = useMutation({ mutationFn: () => api.post(`/browser/handoffs/${h.id}/back`), onSuccess: done });
+  const sent = useMutation({ mutationFn: () => api.post(`/browser/handoffs/${h.id}/submitted`), onSuccess: done });
   const dismiss = useMutation({ mutationFn: () => api.post(`/browser/handoffs/${h.id}/dismiss`), onSuccess: done });
   const name = nameOf(h.agent);
+  const review = h.need === 'review';
+  const takeOver = info?.reachable && onTakeOver
+    && <button className={`jd-btn${review && active ? '' : ' jd-primary'}`} onClick={onTakeOver} aria-pressed={active}>{active ? 'You’re in control' : review ? 'Open the form' : 'Take over'}</button>;
+  const error = (back.error || dismiss.error || sent.error) as Error | null;
   return (
-    <article className="jd-handoff" aria-label={`${name} needs you`}>
+    <article className="jd-handoff" aria-label={review ? `${name} filled a form for you to check` : `${name} needs you`}>
       <div className="jd-handoff-text">
-        <Chip tone="warn">Needs you</Chip>
-        <h3>{name} hit {NEED[h.need]} on {host(h.url)}</h3>
-        <p className="jd-meta">{h.company ? `${h.company} · ` : ''}{when(h.created_at)}. The page is open in the agent browser. Take over, get past it, then hand back: {name} runs again and reads it.</p>
+        <Chip tone="warn">{review ? 'Ready for you' : 'Needs you'}</Chip>
+        {review ? <ReviewText h={h} name={name} /> : <>
+          <h3>{name} hit {NEED[h.need]} on {host(h.url)}</h3>
+          <p className="jd-meta">{h.company ? `${h.company}, ` : ''}{when(h.created_at)}. The page is open in the agent browser. {h.need === 'form'
+            ? `Take over, open the application form (click Apply), then hand back: ${name} fills it.`
+            : `Take over, get past it, then hand back: ${name} runs again and reads it.`}</p>
+        </>}
         <div className="jd-int-actions">
-          {info?.reachable && onTakeOver && <button className="jd-btn jd-primary" onClick={onTakeOver} aria-pressed={active}>{active ? 'You’re in control' : 'Take over'}</button>}
-          <button className={`jd-btn${active ? ' jd-primary' : ''}`} disabled={back.isPending} onClick={() => back.mutate()}>{back.isPending ? 'Handing back…' : `Hand back to ${name}`}</button>
-          <button className="jd-link" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>Skip this page</button>
+          {review ? <>
+            {takeOver}
+            <button className={`jd-btn${active ? ' jd-primary' : ''}`} disabled={sent.isPending} onClick={() => sent.mutate()}>{sent.isPending ? 'Saving…' : 'I submitted it'}</button>
+            <button className="jd-link" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>I won’t apply</button>
+          </> : <>
+            {takeOver}
+            <button className={`jd-btn${active ? ' jd-primary' : ''}`} disabled={back.isPending} onClick={() => back.mutate()}>{back.isPending ? 'Handing back…' : `Hand back to ${name}`}</button>
+            <button className="jd-link" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>Skip this page</button>
+          </>}
         </div>
-        {!info?.reachable && <p className="jd-note jd-warn">The agent browser isn’t running, so there’s nothing to take over. Start it, or skip this page.</p>}
-        {(back.error || dismiss.error) && <p className="jd-note jd-warn" role="alert">{((back.error || dismiss.error) as Error).message}</p>}
+        {!info?.reachable && <p className="jd-note jd-warn">The agent browser isn’t running, so there’s nothing to open. Start it, or {review ? 'fill the form from the side panel' : 'skip this page'}.</p>}
+        {error && <p className="jd-note jd-warn" role="alert">{error.message}</p>}
       </div>
       {h.shot && <Shot name={h.shot} alt={`What ${name} saw on ${host(h.url)}`} />}
     </article>
   );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Applicant's filled form: what went in, what to check, and that submitting is yours. */
+function ReviewText({ h, name }: { h: Handoff; name: string }) {
+  const c = h.detail?.counts ?? {};
+  const filled = (c.filled ?? 0) + (c.review ?? 0);
+  const check = h.detail?.check ?? [];
+  const parts = [plural(filled, 'answer'), c.preserved ? `${c.preserved} already filled` : '', c.missing ? `${c.missing} still empty` : '',
+    c.invalid ? `${c.invalid} rejected by the form` : ''].filter(Boolean);
+  return <>
+    <h3>{name} filled the form{h.company ? ` for ${h.company}` : ''} on {host(h.url)}</h3>
+    <p className="jd-meta">{parts.join(', ')}{h.detail?.attached_resume ? '; your tailored resume is attached' : ''}. {when(h.created_at)}.</p>
+    {check.length > 0 && <div className="jd-tocheck"><p>Check these before you submit:</p><ul>{check.map((l, i) => <li key={i}>{l || 'A question without a label'}</li>)}</ul></div>}
+    <p className="jd-meta">{name} stopped before Submit. Open the form, read it through, and submit it yourself. Then tell JobDots, and the case moves to Applied.</p>
+  </>;
 }
 
 function stateWords(info: BrowserInfo | undefined): [string, 'ok' | 'warn' | 'waiting' | 'quiet'] {
@@ -67,6 +101,8 @@ function stateWords(info: BrowserInfo | undefined): [string, 'ok' | 'warn' | 'wa
   if (info.pages.some(p => waiting.has(p.url))) return ['Waiting for you', 'warn'];
   return info.pages.length ? ['Reading a page', 'waiting'] : ['Idle', 'ok'];
 }
+
+const LEDE: Record<string, string> = { scout: 'Scout reads careers sites that have no job feed', applicant: 'Applicant fills application forms, stopping before Submit,' };
 
 /** An expert's Browser tab: the screen (live or the latest screenshot), its recent pages, hand-offs. */
 export function BrowserPanel({ expert, name }: { expert: string; name: string }) {
@@ -81,7 +117,7 @@ export function BrowserPanel({ expert, name }: { expert: string; name: string })
   const open = d?.pages[0];
   return (
     <div className="jd-panel jd-browser">
-      <p className="jd-lede">{name} reads web pages in a real browser on your laptop. Watch it live, or take over when a page needs a person.</p>
+      <p className="jd-lede">{LEDE[expert] ?? `${name} reads web pages`} in a real browser on your laptop. Watch it live, or take over when a page needs a person.</p>
       {(d?.handoffs ?? []).map(h => <HandoffCard key={h.id} h={h} info={d} active={mode === 'control'} onTakeOver={() => setMode('control')} />)}
       <div className="jd-screen">
         <div className="jd-screen-bar">

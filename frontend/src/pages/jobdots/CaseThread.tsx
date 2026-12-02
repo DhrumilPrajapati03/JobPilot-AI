@@ -7,6 +7,7 @@ import { ExpertAvatar } from '../../components/experts/ExpertAvatar';
 import { type Artifact, type CaseEvent, useCase, useCaseMutations, useRoster } from '../../jobdots/api';
 import api from '../../lib/api';
 import { ApprovalCard, ArtifactCard, STAGE_WORDS, expertName, when } from '../../jobdots/cards';
+import { HandoffCard, LiveView, useBrowser } from '../../jobdots/AgentBrowser';
 
 const STAGES = ['found', 'researched', 'tailored', 'ready', 'applied', 'replied', 'interview', 'offer', 'closed'];
 const RERUN: [string, 'research' | 'recon' | 'tailor' | 'connect' | 'prep' | 'supervise'][] = [
@@ -24,6 +25,10 @@ export default function CaseThread() {
   const [showJd, setShowJd] = useState(false);
   const mine = (useRoster().data ?? []).filter(e => e.owner === 'user' && e.status === 'active');
   const [ran, setRan] = useState('');
+  const browser = useBrowser('applicant');
+  const [control, setControl] = useState<string | null>(null);
+  const [applyUrl, setApplyUrl] = useState('');
+  const [applying, setApplying] = useState('');
   if (q.isLoading) return <div className="jd-page"><p className="jd-meta">Opening the case…</p></div>;
   if (q.isError || !q.data) return <div className="jd-page"><p className="jd-empty">This case couldn't be opened. <Link to="/experts/scout?tab=cases">Back to cases</Link></p></div>;
   const c = q.data;
@@ -37,6 +42,15 @@ export default function CaseThread() {
   const needsYou = c.actions.filter(a => ['reviewed', 'blocked', 'proposed'].includes(a.status) || (a.status === 'approved' && a.kind !== 'send_email'));
   const draft = c.artifacts.filter(a => a.kind === 'draft').at(-1);
   const noRecipient = draft && !draft.content?.to;
+  const b = browser.data;
+  const handoffs = (b?.handoffs ?? []).filter(h => h.case_id === c.id);
+  const canFill = b?.configured && ['found', 'researched', 'tailored', 'ready'].includes(c.stage);
+  const fill = () => {
+    setApplying('Asking Applicant…');
+    api.post<{ run_id: string }>('/browser/apply', { case_id: c.id, url: applyUrl.trim() })
+      .then(() => setApplying('Applicant is opening the form. The Answerer answers its questions, then Applicant fills them in and stops before Submit. It shows up here when it’s ready for you.'),
+            err => setApplying(String(err.message)));
+  };
 
   return (
     <div className="jd-page jd-thread">
@@ -55,7 +69,11 @@ export default function CaseThread() {
 
       <div className="jd-columns">
         <div>
-          {needsYou.length > 0 && <section aria-labelledby="case-needs"><h2 id="case-needs">Needs you on this case</h2>
+          {(needsYou.length > 0 || handoffs.length > 0) && <section aria-labelledby="case-needs"><h2 id="case-needs">Needs you on this case</h2>
+            {handoffs.map(h => <div key={h.id} className="jd-handoff-wrap">
+              <HandoffCard h={h} info={b} active={control === h.id} onTakeOver={() => setControl(control === h.id ? null : h.id)} />
+              {control === h.id && b?.reachable && b.password && <LiveView info={b} control />}
+            </div>)}
             {needsYou.map(a => <ApprovalCard key={a.id} action={a} company={c.company} />)}</section>}
 
           {noRecipient && <section className="jd-card jd-recipient" aria-labelledby="who">
@@ -78,6 +96,13 @@ export default function CaseThread() {
         </div>
 
         <aside>
+          {canFill && <>
+            <h2>Apply</h2>
+            <p className="jd-meta">Applicant fills the application form in the agent browser with the Answerer’s answers{c.artifacts.some(a => a.kind === 'resume_version') ? ' and your tailored resume' : ''}. It never submits; you do.</p>
+            {!c.source_url && <input className="jd-input" placeholder="Application link" aria-label="Application link" value={applyUrl} onChange={e => setApplyUrl(e.target.value)} />}
+            <button className="jd-btn jd-primary" disabled={(!c.source_url && !/^https?:\/\//.test(applyUrl.trim())) || applying === 'Asking Applicant…'} onClick={fill}>Fill the application</button>
+            {applying && <p className="jd-meta" role="status">{applying}</p>}
+          </>}
           <h2>Ask an expert again</h2>
           <div className="jd-stack">{RERUN.map(([label, expert]) =>
             <button key={expert} className="jd-btn" disabled={rerun.isPending} onClick={() => rerun.mutate({ caseId: c.id, expert })}>{label}</button>)}</div>

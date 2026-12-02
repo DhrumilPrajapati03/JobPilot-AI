@@ -19,11 +19,11 @@
 - id: scout
   name: Scout
   role: Finds fresh jobs daily and scores them
-  description: Searches the web for companies hiring for your roles, scans the boards and job sources you follow, scores each posting against your confirmed facts and preferences, and opens a case for strong matches.
+  description: Searches the web for companies hiring for your roles, scans the boards and job sources you follow (careers sites without a feed are read in the agent browser), scores each posting against your confirmed facts and preferences, and opens a case for strong matches.
   instructions: |
     Scan followed boards, score postings deterministically, and open a case only for
     eligible postings at or above your match threshold. Never contact anyone.
-  policy_notes: Read-only. Public job boards, Brave web search (roles and places only) and public job-search MCP servers.
+  policy_notes: Read-only. Public job boards, careers pages in the agent browser (never LinkedIn), Brave web search (roles and places only) and public job-search MCP servers.
   model: {provider: none}
   tools: [search_job_boards, scan_job_boards, open_case]
   outputs: [case]
@@ -98,9 +98,9 @@
 
 - id: applicant
   name: Applicant
-  role: Fills application forms in your Chrome
-  description: Fills the form you have open from the Answerer's answers and attaches the case's tailored resume PDF, through the extension's side panel. Marks what you should check, never ticks consents and never submits.
-  instructions: Deterministic (no model); runs in the extension (sidepanel.js, content/form-engine.js). You review the form and click Submit yourself.
+  role: Fills application forms for you to submit
+  description: Fills a case's application form with the Answerer's answers and attaches the tailored resume PDF, either in the agent browser (from the case) or in your Chrome through the extension's side panel. Marks what you should check, never ticks consents and never submits.
+  instructions: Deterministic (no model). In the agent browser see app/experts/applicant.py; in Chrome, the extension (sidepanel.js, content/form-engine.js). Same form engine both ways. It stops before Submit; you review the form and submit it yourself.
   policy_notes: fill_form is act_with_preview; submitting is always yours.
   model: {provider: none}
   tools: [read_case]

@@ -279,4 +279,8 @@ async def run(ctx) -> dict:
         ": " + ", ".join(f"{n} {words[b]}" for b, n in counts.items() if n)
     await asyncio.to_thread(cases.add_event, ctx.user_id, ctx.case_id, "artifact", actor="agent", actor_name="answerer",
                             summary=summary, data={"artifact_id": saved["id"], "kind": "answer_set"})
+    if ctx.inputs.get("then") == "browser_fill" and ctx.inputs.get("target"):   # Applicant is waiting in the agent browser
+        from app.experts.runtime import enqueue_expert
+        await asyncio.to_thread(enqueue_expert, ctx.user_id, "applicant", case_id=ctx.case_id, trigger="expert_done",
+                                task="browser_fill_answers", target=str(ctx.inputs["target"]), answer_set_id=saved["id"])
     return {"artifact_id": saved["id"], "counts": counts, "model": model}

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import api from '../lib/api';
 import { resolveRun, type QueuedRun } from '../lib/run-poll';
 
-export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'himalayas' | 'remotive' | 'mcp';
+export type Ats = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'himalayas' | 'remotive' | 'mcp' | 'careers';
 export type PostingStatus = 'new' | 'dismissed' | 'skipped' | 'drafting' | 'drafted';
 export type FeedTab = 'new' | 'drafted' | 'skipped' | 'dismissed';
 
@@ -19,6 +19,7 @@ export const ATS_LABEL: Record<Ats, string> = {
   himalayas: 'Himalayas',
   remotive: 'Remotive',
   mcp: 'MCP job source',
+  careers: 'Careers page',
 };
 
 /** Boards that list many companies' remote jobs; they ask to be credited with a link back. */

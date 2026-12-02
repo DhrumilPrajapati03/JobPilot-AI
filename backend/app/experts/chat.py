@@ -25,9 +25,8 @@ from app.services import llm
 # What each expert can start from chat: "case" (needs a case), "none" (no case), "jd" (new case from a JD).
 CAN = {"supervisor": {"case", "jd"}, "scout": {"none"}, "researcher": {"case"}, "comp_analyst": {"case"}, "recon": {"case"},
        "tailor": {"case"}, "email_outreach": {"case"}, "connector": {"case"}, "dm_outreach": {"case", "none"},
-       "answerer": set(), "applicant": set(), "reviewer": set(), "inbox": {"none"}, "interview_buddy": {"case"}}
+       "answerer": set(), "applicant": {"case"}, "reviewer": set(), "inbox": {"none"}, "interview_buddy": {"case"}}
 HOW = {"answerer": "I answer application forms from the side panel: open a form, then 'Read this form's questions'.",
-       "applicant": "I fill forms from the side panel: 'Fill the form' after the Answerer has answered.",
        "reviewer": "I check every draft before you see it; I don't run on my own."}
 
 PROMPT = """You are {name}, one of the experts in JobDots, a job-search assistant for one person.
@@ -141,7 +140,7 @@ async def start(user_id: str, agent: str, case_id: str | None, jd_text: str = ""
         case = await asyncio.to_thread(cases.create_case, user_id, company=analysis.company or "Unknown company",
                                        role=analysis.role or "", jd_text=jd_text, actor="user")
         case_id = case["id"]
-    inputs = {"task": "poll"} if agent == "inbox" else {"task": "after_accept"} if agent == "dm_outreach" and not case_id else {}
+    inputs = {"task": "poll"} if agent == "inbox" else {"task": "browser_fill"} if agent == "applicant" else {"task": "after_accept"} if agent == "dm_outreach" and not case_id else {}
     run = await asyncio.to_thread(enqueue_expert, user_id, agent, case_id=case_id, trigger="chat", **inputs)
     return run["id"], case_id
 

@@ -23,9 +23,11 @@ def test_parse_new_boards(value, ats, expected):
     assert parse_board(value, ats) == expected
 
 
-def test_zomato_style_careers_pages_get_a_clear_message():
-    with pytest.raises(job_boards.BoardError, match="own careers site"):
-        parse_board("https://www.eternal.com/careers")
+def test_own_careers_sites_are_followed_through_the_agent_browser():
+    ats, slug = parse_board("https://www.northwind.example.org/careers")
+    assert ats == "careers" and slug.startswith("page-")
+    with pytest.raises(job_boards.BoardError, match="careers page link"):
+        parse_board("not a link")
 
 
 def _run(handler, ats, opts):

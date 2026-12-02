@@ -65,7 +65,7 @@ def test_what_a_chat_can_never_start(owner):
     uid, use = owner
     use(chat.Turn(reply="Sure, I'll fill it.", run=True))
     out = say(uid, "applicant", "Apply to Acme for me")
-    assert out["run_id"] is None and "side panel" in out["text"]                    # can't run from chat
+    assert out["run_id"] is None and "Which case?" in out["text"]                   # Applicant needs a case to fill a form
     use(chat.Turn(reply="Doing it.", run=True, case_id=str(uuid.uuid4())))       # a case that isn't yours
     out = say(uid, "tailor", "Tailor it")
     assert out["run_id"] is None and "Which case?" in out["text"]
