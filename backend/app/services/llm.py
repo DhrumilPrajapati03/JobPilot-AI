@@ -446,7 +446,8 @@ def get_chat_llm(provider: str, *, model: str | None = None, temperature: float 
     """A chat model for ``provider``; on Groq, a chain across models with separate quotas."""
     if provider != "groq":
         return get_llm_client(provider, model=model, temperature=temperature)
-    names = [model] if model else groq_models(task)
+    # A chosen model goes first; the rest of the chain stays behind it for when it hits its limit.
+    names = [model, *[m for m in groq_models(task) if m != model]] if model else groq_models(task)
     # Few retries per model: moving to another model's quota beats waiting on this one.
     return ModelChain([get_llm_client("groq", model=n, temperature=temperature, max_retries=1) for n in names], names)
 

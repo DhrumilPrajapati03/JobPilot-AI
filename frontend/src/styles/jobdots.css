@@ -354,3 +354,21 @@ body { background: var(--background); }
 @media (max-width: 900px) { .jd-live-grid { grid-template-columns: minmax(0, 1fr); } .jd-stream { max-height: 340px; } }
 @media (prefers-reduced-motion: reduce) { .jd-edge-on { animation: none; stroke-dasharray: none; } }
 .jd-page-wide { max-width: 1320px; }
+
+/* Memory, schedules, model and reactions on an expert's page. */
+.jd-mem-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.jd-mem-add .jd-input { flex: 1 1 280px; }
+.jd-mem, .jd-sched { list-style: none; margin: 0; padding: 0; display: grid; }
+.jd-mem li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.jd-mem li p { margin: 0; grid-column: 1; }
+.jd-mem li .jd-meta { grid-column: 1; }
+.jd-mem li button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.jd-sched li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+.jd-sched li > div { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.jd-sched-at select, .jd-model select { margin-left: 6px; background: var(--card); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.jd-mem-saved { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.jd-mem-saved a { color: var(--primary); }
+.jd-reacts { display: inline-flex; gap: 2px; }
+.jd-react { border: 0; background: transparent; color: var(--muted-foreground); padding: 3px 5px; border-radius: 6px; cursor: pointer; }
+.jd-react:hover { color: var(--foreground); background: var(--secondary); }
+.jd-react[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }

@@ -143,6 +143,8 @@ async def execute(run_ctx) -> dict:
     spec = await asyncio.to_thread(spec_mod.load_spec, db, inputs.get("agent", ""))
     if spec is None:
         raise PermanentRunError(f"Unknown expert {inputs.get('agent')!r}.")
+    from app.experts import memory
+    spec = await asyncio.to_thread(memory.apply, spec, run["user_id"])        # your model choice for this expert
     ctx = ExpertContext(run["user_id"], spec, run.get("case_id") or inputs.get("case_id"), inputs, run_id=run["id"], db=db)
 
     async def work():

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Check, CircleAlert, Clock } from 'lucide-react';
+import { ArrowUp, Check, CircleAlert, Clock, ThumbsDown, ThumbsUp } from 'lucide-react';
 import api from '../../lib/api';
 import { ExpertAvatar } from '../../components/experts/ExpertAvatar';
 import { useCases } from '../../jobdots/api';
@@ -13,7 +13,7 @@ import { JobsCard, type FoundJobs } from '../../jobdots/JobTable';
 
 interface Step { kind: string; summary: string; at: string }
 interface Run { id: string; status: string; error: string; updated_at: string; steps: Step[] }
-interface Message { id: number; role: 'user' | 'expert'; text: string; case_id: string | null; run_id: string | null; at: string; company: string | null; card?: ({ kind: 'jobs' } & FoundJobs) | null }
+interface Message { id: number; role: 'user' | 'expert'; text: string; case_id: string | null; run_id: string | null; at: string; company: string | null; card?: ({ kind: 'jobs' } & FoundJobs) | { kind: 'memory'; text: string } | null; reaction?: 'up' | 'down' | null }
 interface Thread { messages: Message[]; runs: Record<string, Run>; activity: { run_id: string; at: string; case_id: string | null; company: string | null }[] }
 
 const SUGGEST: Record<string, string[]> = {
@@ -55,6 +55,16 @@ function RunCard({ run, expert, name, label }: { run: Run; expert: string; name:
       {run.status === 'failed' && run.error && <p className="jd-note jd-warn">{run.error}</p>}
     </div>
   );
+}
+
+function Reactions({ expert, id, value }: { expert: string; id: number; value: 'up' | 'down' | null }) {
+  const qc = useQueryClient();
+  const set = useMutation({ mutationFn: (r: 'up' | 'down' | null) => api.put(`/experts/${expert}/chat/${id}/reaction`, { reaction: r }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['jd', 'chat', expert] }) });
+  const btn = (r: 'up' | 'down', Icon: typeof ThumbsUp, label: string) =>
+    <button className="jd-react" aria-pressed={value === r} aria-label={label} title={label} disabled={set.isPending}
+      onClick={() => set.mutate(value === r ? null : r)}><Icon size={13} /></button>;
+  return <span className="jd-reacts">{btn('up', ThumbsUp, 'Helpful')}{btn('down', ThumbsDown, 'Not helpful')}</span>;
 }
 
 export function ExpertChat({ expert, name, role }: { expert: string; name: string; role: string }) {
@@ -100,6 +110,8 @@ export function ExpertChat({ expert, name, role }: { expert: string; name: strin
               <div className="jd-msg-body">
                 <p className="jd-bubble">{it.msg.text}</p>
                 {it.msg.card?.kind === 'jobs' && <JobsCard data={it.msg.card} />}
+                {it.msg.card?.kind === 'memory' && <p className="jd-mem-saved">Saved to memory: {it.msg.card.text} <Link to={`/experts/${expert}?tab=memory`}>See memory</Link></p>}
+                {it.msg.role === 'expert' && <Reactions expert={expert} id={it.msg.id} value={it.msg.reaction ?? null} />}
                 {it.msg.case_id && <Link className="jd-meta" to={`/cases/${it.msg.case_id}`}>{it.msg.company ?? 'Open the case'}</Link>}
                 {it.run && <RunCard run={it.run} expert={expert} name={name} />}
               </div>
