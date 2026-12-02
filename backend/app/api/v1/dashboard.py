@@ -89,3 +89,10 @@ def summary(user_id: str) -> dict:
 @router.get("")
 async def dashboard(user: CurrentUser = Depends(get_current_user)):
     return await asyncio.to_thread(summary, user.id)
+
+
+@router.get("/live")
+async def live_view(after: int = 0, user: CurrentUser = Depends(get_current_user)):
+    """The experts live: hand-offs, the step stream since `after`, and the gauges."""
+    from app.experts import live
+    return await asyncio.to_thread(live.live, user.id, after)
