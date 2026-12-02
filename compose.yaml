@@ -38,6 +38,8 @@ x-backend: &backend
     # Recon: Brave Search (people lookups); Hunter is optional.
     BRAVE_API_KEY: ${BRAVE_API_KEY:-}
     HUNTER_API_KEY: ${HUNTER_API_KEY:-}
+    # Browser notifications (scripts/make_push_key.py writes this).
+    VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   volumes:
     - files:/app/data/files
     # Encrypted backups waiting for (or instead of) Drive; on the host in ./data/backups.

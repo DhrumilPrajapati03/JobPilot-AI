@@ -1,8 +1,9 @@
-// JobDots — Integrations: what JobDots is connected to, and the MCP job servers Scout searches.
-import { useState } from 'react';
+// JobDots — Integrations: what JobDots is connected to, browser notifications, and the MCP job servers Scout searches.
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { Chip, when } from '../../jobdots/cards';
+import { pushState, thisEndpoint, turnOff, turnOn, type PushState } from '../../jobdots/push';
 
 type State = 'on' | 'partial' | 'broken' | 'off';
 interface Service { key: string; name: string; does: string; status: State; detail: string }
@@ -11,6 +12,45 @@ interface Probe { ok: boolean; server: string; tools: string[]; tool: string; qu
 
 const WORD: Record<State, [string, 'ok' | 'warn' | 'quiet']> = { on: ['Connected', 'ok'], partial: ['Needs attention', 'warn'], broken: ['Broken', 'warn'], off: ['Not set up', 'quiet'] };
 const KEY = ['jd', 'integrations'];
+
+interface PushInfo { configured: boolean; public_key: string; browsers: { endpoint: string; label: string; since: string; last_ok_at: string | null }[] }
+
+function Notifications() {
+  const qc = useQueryClient();
+  const info = useQuery({ queryKey: ['jd', 'push'], queryFn: () => api.get<PushInfo>('/integrations/push') });
+  const [state, setState] = useState<PushState | null>(null);
+  const [mine, setMine] = useState('');
+  const check = () => { pushState().then(setState); thisEndpoint().then(setMine); };
+  useEffect(check, []);
+  const done = () => { check(); qc.invalidateQueries({ queryKey: ['jd', 'push'] }); };
+  const on = useMutation({ mutationFn: () => turnOn(info.data!.public_key), onSuccess: done });
+  const off = useMutation({ mutationFn: turnOff, onSuccess: done });
+  const test = useMutation({ mutationFn: () => api.post<{ sent: number; browsers: number }>('/integrations/push/test') });
+  const error = (on.error || off.error || test.error) as Error | null;
+  const browsers = info.data?.browsers ?? [];
+  return (
+    <section><h2>Notifications</h2>
+      <p className="jd-meta">A notification when a draft needs your approval, a recruiter replies, an interview invite or rejection arrives, or an expert keeps failing. Works with the tab closed while the browser runs.</p>
+      {info.isLoading || state === null ? <p className="jd-meta">Checking this browser…</p> :
+        !info.data?.configured ? <p className="jd-note">Not set up yet. In <code>backend</code> run <code>python scripts/make_push_key.py</code>, then <code>docker compose up -d --build api worker</code>.</p> :
+        <div className="jd-int-push">
+          <p><strong>{state === 'on' ? 'On in this browser.' : state === 'denied' ? 'Blocked in this browser.' : state === 'unsupported' ? "This browser can't show notifications." : 'Off in this browser.'}</strong>
+            {state === 'denied' && " Allow notifications for this site in the browser's site settings, then reload."}</p>
+          <div className="jd-int-actions">
+            {state === 'off' && <button className="jd-btn jd-primary" disabled={on.isPending} onClick={() => on.mutate()}>{on.isPending ? 'Turning on…' : 'Turn on in this browser'}</button>}
+            {state === 'on' && <button className="jd-btn" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send a test'}</button>}
+            {state === 'on' && <button className="jd-btn" disabled={off.isPending} onClick={() => off.mutate()}>{off.isPending ? 'Turning off…' : 'Turn off in this browser'}</button>}
+          </div>
+          {test.data && <p className="jd-note" role="status">Sent to {test.data.sent} of {test.data.browsers} browser{test.data.browsers === 1 ? '' : 's'}.</p>}
+          {error && <p className="jd-note jd-warn" role="alert">{error.message}</p>}
+          {browsers.length > 0 && <ul className="jd-sched jd-int">{browsers.map(b => <li key={b.endpoint}>
+            <div><strong>{b.label || 'A browser'}{b.endpoint === mine && ' (this one)'}</strong>
+              <span className="jd-meta">On since {when(b.since)}{b.last_ok_at ? `, last notified ${when(b.last_ok_at)}` : ', nothing sent yet'}</span></div>
+          </li>)}</ul>}
+        </div>}
+    </section>
+  );
+}
 
 function AddServer({ full }: { full: boolean }) {
   const qc = useQueryClient();
@@ -58,13 +98,14 @@ export default function Integrations() {
   return (
     <div className="jd-page">
       <header className="jd-page-head"><h1>Integrations</h1>
-        <p className="jd-lede">What your experts are connected to. Keys live in your .env file and never show here; this page only says whether each one works.</p></header>
+        <p className="jd-lede">What your experts are connected to, and where they reach you. Keys live in your .env file and never show here; this page only says whether each one works.</p></header>
       <section><h2>Connections</h2>
         {data.isLoading ? <p className="jd-meta">Checking connections…</p> : data.error ? <p className="jd-note jd-warn" role="alert">{(data.error as Error).message}</p> :
           <ul className="jd-sched jd-int">{data.data!.services.map(s => { const [word, tone] = WORD[s.status]; return <li key={s.key}>
             <div><strong>{s.name}</strong><span className="jd-meta">{s.does}</span><span className="jd-int-detail">{s.detail}</span></div>
             <Chip tone={tone}>{word}</Chip></li>; })}</ul>}
       </section>
+      <Notifications />
       <section><h2>Job servers (MCP)</h2>
         <p className="jd-meta">Scout searches these by your target roles alongside the job boards it follows.</p>
         {!data.isLoading && servers.length === 0 && <p className="jd-empty">No job servers yet.</p>}

@@ -165,3 +165,53 @@ async def remove_server(source_id: str, user: CurrentUser = Depends(get_current_
                                                              and ats = 'mcp' and slug like 'custom-%%' returning id""", [user.id, source_id])
     if not gone:
         raise HTTPException(404, "No server of yours with that id. Built-in sources can be paused, not removed.")
+
+
+# --- web push ---------------------------------------------------------------------------------
+
+class PushIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=1000)
+    p256dh: str = Field(min_length=40, max_length=200)
+    auth: str = Field(min_length=10, max_length=60)
+    label: str = Field(default="", max_length=80)
+
+
+class PushOut(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=1000)
+
+
+@router.get("/push")
+async def push_status(user: CurrentUser = Depends(get_current_user)):
+    from app.services import web_push
+    subs = await asyncio.to_thread(web_push.subscriptions, user.id) if web_push.configured() else []
+    return {"configured": web_push.configured(), "public_key": web_push.public_key(),
+            "browsers": [{"endpoint": s["endpoint"], "label": s["label"], "since": s["created_at"], "last_ok_at": s["last_ok_at"]} for s in subs]}
+
+
+@router.post("/push", status_code=201)
+async def push_subscribe(body: PushIn, user: CurrentUser = Depends(get_current_user)):
+    from app.services import web_push
+    if not web_push.configured():
+        raise HTTPException(503, "Notifications aren't set up: run python scripts/make_push_key.py, then restart.")
+    try:
+        await asyncio.to_thread(web_push.subscribe, user.id, body.endpoint, body.p256dh, body.auth, body.label)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True}
+
+
+@router.post("/push/off")
+async def push_unsubscribe(body: PushOut, user: CurrentUser = Depends(get_current_user)):
+    from app.services import web_push
+    return {"removed": await asyncio.to_thread(web_push.unsubscribe, user.id, body.endpoint)}
+
+
+@router.post("/push/test")
+async def push_test(user: CurrentUser = Depends(get_current_user)):
+    from app.services import web_push
+    message = {"key": f"test:{secrets.token_hex(4)}", "title": "JobDots notifications work", "url": "/integrations",
+               "body": "You'll hear here when a draft needs you, a recruiter replies or an expert keeps failing.", "tag": "test"}
+    result = await asyncio.to_thread(web_push.deliver, user.id, [message], record=False)
+    if not result["browsers"]:
+        raise HTTPException(400, "Turn notifications on in this browser first.")
+    return result
