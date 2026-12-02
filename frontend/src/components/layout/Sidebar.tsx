@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Bot, BriefcaseBusiness, Contact, Gauge, Inbox, LayoutList, LogOut, MessagesSquare, Monitor, Moon, Sun, X } from 'lucide-react';
+import { Gauge, Inbox, LogOut, Monitor, Moon, Sun, X } from 'lucide-react';
 import { NAV_ITEMS, ROUTES } from '../../lib/constants';
 import { useAuth } from '../../hooks/use-auth';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../lib/theme';
@@ -20,13 +20,8 @@ const THEME_ICON: Record<ThemePreference, typeof Sun> = { system: Monitor, light
 const NEXT_THEME: Record<ThemePreference, ThemePreference> = { system: 'light', light: 'dark', dark: 'system' };
 
 const PLACES = [
-  { label: 'Command', path: ROUTES.HOME, icon: Bot },
-  { label: 'Jobs', path: ROUTES.FOUND, icon: BriefcaseBusiness },
-  { label: 'Cases', path: ROUTES.CASES, icon: LayoutList },
+  { label: 'Dashboard', path: ROUTES.HOME, icon: Gauge },
   { label: 'Approvals', path: ROUTES.APPROVALS, icon: Inbox },
-  { label: 'Contacts', path: ROUTES.CONTACTS, icon: Contact },
-  { label: 'Answer bank', path: ROUTES.ANSWERS, icon: MessagesSquare },
-  { label: 'Dashboard', path: ROUTES.DASHBOARD, icon: Gauge },
 ];
 
 const close = () => useUIStore.getState().setSidebarOpen(false);
@@ -52,7 +47,7 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar" aria-label="Sidebar">
-      <div className="sidebar-brand-row"><NavLink to={ROUTES.HOME} className="sidebar-brand" aria-label="JobDots command"><Brand /></NavLink>
+      <div className="sidebar-brand-row"><NavLink to={ROUTES.HOME} className="sidebar-brand" aria-label="JobDots dashboard"><Brand /></NavLink>
         <button type="button" className="sidebar-close lg:hidden" aria-label="Close sidebar" onClick={close}><X size={19} /></button></div>
 
       <nav className="px-3 pt-1" aria-label="Places">

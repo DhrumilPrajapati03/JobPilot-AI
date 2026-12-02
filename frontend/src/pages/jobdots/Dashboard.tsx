@@ -1,8 +1,9 @@
-// JobDots — Pipeline and Live Ops on one page: how the search is going, and whether the
+// JobDots — the home page: hand work to Supervisor, what needs you, the pipeline, and whether the
 // machinery is healthy (queue, failures, spend, sends against caps, kill switch).
 import { Link } from 'react-router-dom';
 import { useDashboard, useHealth } from '../../jobdots/api';
 import { Chip, expertName, when } from '../../jobdots/cards';
+import { AskSupervisor, NeedsYou } from './Command';
 
 const STEPS: [string, string][] = [['found', 'Found'], ['tailored', 'Tailored'], ['applied', 'Applied'], ['replied', 'Replied'], ['interviews', 'Interviews']];
 
@@ -22,6 +23,8 @@ export default function Dashboard() {
   return (
     <div className="jd-page">
       <header className="jd-page-head"><h1>Dashboard</h1></header>
+      <AskSupervisor />
+      <NeedsYou />
 
       <section aria-labelledby="pipe"><h2 id="pipe">Pipeline</h2>
         <table className="jd-table jd-funnel"><thead><tr><th></th>{STEPS.map(([, w]) => <th key={w}>{w}</th>)}</tr></thead><tbody>

@@ -56,7 +56,7 @@ export function JobsCard({ data }: { data: FoundJobs }) {
         {data.counts.below} below your bar of {data.threshold}, {data.counts.blocked} held back by your rules.
       </p>
       <JobRows jobs={data.jobs} threshold={data.threshold} />
-      {data.total > data.jobs.length && <Link className="jd-link" to="/found">See all {data.total} jobs</Link>}
+      {data.total > data.jobs.length && <Link className="jd-link" to="/experts/scout?tab=jobs">See all {data.total} jobs</Link>}
     </div>
   );
 }

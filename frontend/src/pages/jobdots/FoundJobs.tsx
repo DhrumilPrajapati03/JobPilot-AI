@@ -7,7 +7,7 @@ import { JobRows, VERDICT, type FoundJob, type FoundJobs } from '../../jobdots/J
 
 type Tab = 'all' | FoundJob['verdict'];
 
-export default function FoundJobsPage() {
+export default function FoundJobsPage({ embedded = false }: { embedded?: boolean }) {
   const [tab, setTab] = useState<Tab>('all');
   const [q, setQ] = useState('');
   const [days, setDays] = useState(14);
@@ -22,9 +22,9 @@ export default function FoundJobsPage() {
     ['below', VERDICT.below, d?.counts.below], ['blocked', VERDICT.blocked, d?.counts.blocked]];
 
   return (
-    <div className="jd-page">
+    <div className={embedded ? 'jd-panel' : 'jd-page'}>
       <header className="jd-page-head">
-        <h1>Jobs Scout found</h1>
+        {!embedded && <h1>Jobs Scout found</h1>}
         <p className="jd-meta">Every job scored in the last {days} days. Scout opens a case only for strong ones (at least {d?.threshold ?? 80}, no rule against them);
           the rest are here so you can judge for yourself.</p>
         <div className="jd-filters">

@@ -5,15 +5,15 @@ import { Chip, when } from '../../jobdots/cards';
 
 const SOURCE: Record<string, string> = { legacy: 'Imported', vault: 'From your vault', reused: 'Reused', adapted: 'Adapted', generated: 'Drafted', user: 'Yours' };
 
-export default function AnswerBank() {
+export default function AnswerBank({ embedded = false }: { embedded?: boolean }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const bank = useAnswerBank(q);
   const history = useAnswerHistory(open);
   const { remove } = useBankMutations();
   return (
-    <div className="jd-page">
-      <header className="jd-page-head"><h1>Answer bank</h1>
+    <div className={embedded ? 'jd-panel' : 'jd-page'}>
+      <header className="jd-page-head">{!embedded && <h1>Answer bank</h1>}
         <p className="jd-lede">Answers you approved in the side panel. The Answerer reuses one when a new form asks the same thing, and adapts it when the question is close.</p>
         <input className="jd-input" placeholder="Search questions and answers" aria-label="Search the answer bank" value={q} onChange={e => setQ(e.target.value)} />
       </header>

@@ -4,14 +4,9 @@ import { AppShell } from './components/layout/AppShell'
 import { ROUTES } from './lib/constants'
 import { useAuthStore } from './stores/auth-store'
 import {
-  AnswerBank,
   Approvals,
   CaseThread,
-  Cases,
-  Command,
-  Contacts,
   Dashboard,
-  FoundJobs,
   ExpertPage,
   NewExpert,
   Analytics,
@@ -44,14 +39,14 @@ function App() {
 
         {/* Authenticated/App Routes */}
         <Route element={<AppShell />}>
-          <Route path={ROUTES.HOME} element={<Command />} />
-          <Route path={ROUTES.CASES} element={<Cases />} />
+          <Route path={ROUTES.HOME} element={<Dashboard />} />
+          <Route path={ROUTES.CASES} element={<Navigate to="/experts/scout?tab=cases" replace />} />
           <Route path={ROUTES.CASE} element={<CaseThread />} />
           <Route path={ROUTES.APPROVALS} element={<Approvals />} />
-          <Route path={ROUTES.CONTACTS} element={<Contacts />} />
-          <Route path={ROUTES.ANSWERS} element={<AnswerBank />} />
-          <Route path={ROUTES.DASHBOARD} element={<Dashboard />} />
-          <Route path={ROUTES.FOUND} element={<FoundJobs />} />
+          <Route path={ROUTES.CONTACTS} element={<Navigate to="/experts/recon?tab=contacts" replace />} />
+          <Route path={ROUTES.ANSWERS} element={<Navigate to="/experts/answerer?tab=answers" replace />} />
+          <Route path={ROUTES.DASHBOARD} element={<Navigate to="/" replace />} />
+          <Route path={ROUTES.FOUND} element={<Navigate to="/experts/scout?tab=jobs" replace />} />
           <Route path="/experts/new" element={<NewExpert />} />
           <Route path={ROUTES.EXPERT} element={<ExpertPage />} />
           <Route path={ROUTES.OVERVIEW} element={<Overview />} />

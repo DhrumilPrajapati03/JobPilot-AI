@@ -10,14 +10,14 @@ const STAGE: Record<string, string> = {
   message_sent: 'Contacted', replied: 'Replied', no_reply: 'No reply', follow_up: 'Follow-up due', closed: 'Closed',
 };
 
-export default function Contacts() {
+export default function Contacts({ embedded = false }: { embedded?: boolean }) {
   const [q, setQ] = useState('');
   const [imported, setImported] = useState(false);
   const contacts = useContacts(q, imported);
   const { update } = useContactMutations();
   return (
-    <div className="jd-page">
-      <header className="jd-page-head"><h1>Contacts</h1>
+    <div className={embedded ? 'jd-panel' : 'jd-page'}>
+      <header className="jd-page-head">{embedded ? <p className="jd-lede">The people Recon found at your companies, how to reach them, and where each one stands.</p> : <h1>Contacts</h1>}
         <div className="jd-filters">
           <input className="jd-input" placeholder="Search name, company, title or email" aria-label="Search contacts" value={q} onChange={e => setQ(e.target.value)} />
           <label className="jd-check"><input type="checkbox" checked={imported} onChange={e => setImported(e.target.checked)} /> Include your imported connections</label>
