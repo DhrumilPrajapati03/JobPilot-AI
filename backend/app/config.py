@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     # Web push (notifications in your browser). Make the key with scripts/make_push_key.py.
     VAPID_PRIVATE_KEY: str = ""
     VAPID_SUBJECT: str = "mailto:jobdots@example.invalid"
+    # Agent browser (the `browser` Compose service). Empty URL: experts read pages without it.
+    AGENT_BROWSER_URL: str = ""
+    BROWSER_VIEW_PASSWORD: str = ""
+    BROWSER_VIEW_URL: str = "http://127.0.0.1:6080/vnc.html"
 
     # Email: the morning digest is sent with Resend (free tier: from onboarding@resend.dev to your own address).
     RESEND_API_KEY: str = ""

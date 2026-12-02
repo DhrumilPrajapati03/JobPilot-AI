@@ -9,6 +9,7 @@ import { Chip, when } from '../../jobdots/cards';
 import { CustomEditor } from './CustomExpert';
 import { ExpertChat } from './ExpertChat';
 import { MemoryPanel, ModelSetting, SchedulesPanel, type Routine } from '../../jobdots/ExpertPanels';
+import { BrowserPanel } from '../../jobdots/AgentBrowser';
 
 // Each expert's own work lives on its page: Scout's jobs and cases, Answerer's answer bank, Recon's contacts.
 const FoundJobs = lazy(() => import('./FoundJobs'));
@@ -33,7 +34,9 @@ export default function ExpertPage() {
   const detail = useQuery({ queryKey: ['jd', 'expert', id], queryFn: () => api.get<Detail>(`/experts/${id}`), refetchInterval: 5000 });
   const live = (useRoster().data ?? []).find(e => e.id === id);
   const [params, setParams] = useSearchParams();
-  const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []), { id: 'memory', label: 'Memory' }, { id: 'schedules', label: 'Schedules' }, { id: 'about', label: 'About' }];
+  const reads = detail.data?.spec.tools.includes('fetch_public_page');
+  const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []),
+    ...(reads ? [{ id: 'browser', label: 'Browser', body: () => <BrowserPanel expert={id} name={detail.data!.spec.name} /> }] : []), { id: 'memory', label: 'Memory' }, { id: 'schedules', label: 'Schedules' }, { id: 'about', label: 'About' }];
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'chat';
   const setTab = (t: string) => setParams(t === 'chat' ? {} : { tab: t }, { replace: true });
   const work = tabs.find(t => t.id === tab)?.body;

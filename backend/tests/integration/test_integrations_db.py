@@ -33,7 +33,7 @@ def test_status_lists_every_service_without_secret_values(owner, monkeypatch):
     monkeypatch.setattr(integrations.settings, "BRAVE_API_KEY", "brv-not-a-real-key")
     data = integrations.overview(owner.id)
     keys = {s["key"]: s for s in data["services"]}
-    assert set(keys) == {"google", "telegram", "models", "brave", "hunter"}
+    assert set(keys) == {"google", "telegram", "models", "brave", "browser", "hunter"}
     assert keys["google"]["status"] == "off" and keys["brave"]["status"] == "on"
     assert "brv-not-a-real-key" not in str(data)
 

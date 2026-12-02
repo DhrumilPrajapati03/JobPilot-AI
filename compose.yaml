@@ -40,6 +40,10 @@ x-backend: &backend
     HUNTER_API_KEY: ${HUNTER_API_KEY:-}
     # Browser notifications (scripts/make_push_key.py writes this).
     VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    # Agent browser (docker compose --profile browser up -d): DevTools on the Compose network,
+    # live view on 127.0.0.1:6080 behind BROWSER_VIEW_PASSWORD (scripts/setup_agent_browser.py).
+    AGENT_BROWSER_URL: ${AGENT_BROWSER_URL:-http://browser:9223}
+    BROWSER_VIEW_PASSWORD: ${BROWSER_VIEW_PASSWORD:-}
   volumes:
     - files:/app/data/files
     # Encrypted backups waiting for (or instead of) Drive; on the host in ./data/backups.
@@ -109,6 +113,23 @@ services:
     <<: *backend
     command: ["python", "-m", "app.telegram.bot"]
     restart: unless-stopped
+
+  # The experts' browser, with live view and takeover. Optional: docker compose --profile browser up -d
+  # Non-root, no capabilities after start, private networks blocked, LinkedIn and downloads blocked.
+  browser:
+    build: ./browser
+    image: jobdots-browser:local
+    profiles: ["browser"]
+    restart: unless-stopped
+    environment:
+      BROWSER_VIEW_PASSWORD: ${BROWSER_VIEW_PASSWORD:-}
+    ports:
+      - "127.0.0.1:6080:6080"
+    shm_size: 1gb
+    mem_limit: 1536m
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   pgdata:

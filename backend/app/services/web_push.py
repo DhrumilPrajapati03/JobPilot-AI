@@ -4,6 +4,7 @@ What is pushed (each once, only things that happened after you turned notificati
 * drafts waiting for your approval (one notification per draft, opening Approvals);
 * case news: a reply, an interview invite, a likely rejection, an accepted LinkedIn
   invitation, a calendar event added (opening the case);
+* a page in the agent browser that needs you (a CAPTCHA or a sign-in), opening the Dashboard;
 * an expert failing again and again (2+ failures in an hour), once a day per expert.
 
 Messages are encrypted for each browser (RFC 8291, aes128gcm) and signed with your VAPID key
@@ -155,6 +156,12 @@ def pending(user_id: str, *, now: datetime | None = None) -> list[dict]:
                                                          [user_id, list(EVENTS), since]):
         out.append({"key": f"event:{eid}", "title": f"{EVENTS[kind]}{' · ' + company if company else ''}", "body": (summary or "")[:180],
                     "url": f"/cases/{case_id}", "tag": f"event-{eid}"})
+    for hid, agent, need, url in db.fetch("""select id::text, agent, need, url from public.browser_handoff where user_id = %s::uuid
+                                             and status = 'waiting' and created_at >= %s order by created_at limit 10""", [user_id, since]):
+        from urllib.parse import urlsplit
+        out.append({"key": f"handoff:{hid}", "title": f"{agent.replace('_', ' ').title()} needs you",
+                    "body": f"{'A check that you are human' if need == 'captcha' else 'A sign-in'} on {urlsplit(url).hostname}. Take over, then hand back.",
+                    "url": "/", "tag": f"handoff-{hid}"})
     for agent, n in db.fetch("""select inputs->>'agent', count(*) from public.agent_runs where user_id = %s::uuid and kind = 'agent'
                                 and status = 'failed' and updated_at >= %s group by 1 having count(*) >= 2""",
                              [user_id, max(since, now - timedelta(hours=1))]):
