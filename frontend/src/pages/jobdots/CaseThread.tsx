@@ -25,7 +25,7 @@ export default function CaseThread() {
   const mine = (useRoster().data ?? []).filter(e => e.owner === 'user' && e.status === 'active');
   const [ran, setRan] = useState('');
   if (q.isLoading) return <div className="jd-page"><p className="jd-meta">Opening the case…</p></div>;
-  if (q.isError || !q.data) return <div className="jd-page"><p className="jd-empty">This case couldn't be opened. <Link to="/cases">Back to cases</Link></p></div>;
+  if (q.isError || !q.data) return <div className="jd-page"><p className="jd-empty">This case couldn't be opened. <Link to="/experts/scout?tab=cases">Back to cases</Link></p></div>;
   const c = q.data;
 
   // Artifacts render as cards where they were made; the events that announce them fold into the card.
@@ -42,7 +42,7 @@ export default function CaseThread() {
     <div className="jd-page jd-thread">
       <header className="jd-case-head">
         <div>
-          <p className="jd-meta"><Link to="/cases">Cases</Link></p>
+          <p className="jd-meta"><Link to="/experts/scout?tab=cases">Cases</Link></p>
           <h1>{c.company}</h1>
           <p className="jd-lede">{c.role}{c.source_url && <> <a href={c.source_url} target="_blank" rel="noreferrer" className="jd-inline-link">posting <ExternalLink size={12} /></a></>}</p>
         </div>

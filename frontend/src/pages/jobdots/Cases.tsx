@@ -10,15 +10,15 @@ const FILTERS: [string, string, (stage: string, status: string) => boolean][] = 
   ['all', 'All', () => true],
 ];
 
-export default function Cases() {
+export default function Cases({ embedded = false }: { embedded?: boolean }) {
   const cases = useCases();
   const [filter, setFilter] = useState('open');
   const [imported, setImported] = useState(false);
   const test = FILTERS.find(f => f[0] === filter)![2];
   const rows = (cases.data ?? []).filter(c => (imported || !c.legacy) && test(c.stage, c.status));
   return (
-    <div className="jd-page">
-      <header className="jd-page-head"><h1>Cases</h1>
+    <div className={embedded ? 'jd-panel' : 'jd-page'}>
+      <header className="jd-page-head">{embedded ? <p className="jd-lede">Each job Scout found that cleared your bar, or that you handed to Supervisor, becomes a case the experts work on.</p> : <h1>Cases</h1>}
         <div className="jd-filters" role="group" aria-label="Show">
           {FILTERS.map(([id, label]) => <button key={id} className={`jd-btn${filter === id ? ' jd-on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
           <label className="jd-check"><input type="checkbox" checked={imported} onChange={e => setImported(e.target.checked)} /> Imported from JobPilot</label>

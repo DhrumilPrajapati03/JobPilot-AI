@@ -1,6 +1,6 @@
 // JobDots — one expert: who it is, what it may do, its routines and its recent steps.
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { lazy, Suspense, type ReactElement } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { ExpertAvatar } from '../../components/experts/ExpertAvatar';
@@ -8,6 +8,18 @@ import { useRoster } from '../../jobdots/api';
 import { Chip, when } from '../../jobdots/cards';
 import { CustomEditor } from './CustomExpert';
 import { ExpertChat } from './ExpertChat';
+
+// Each expert's own work lives on its page: Scout's jobs and cases, Answerer's answer bank, Recon's contacts.
+const FoundJobs = lazy(() => import('./FoundJobs'));
+const Cases = lazy(() => import('./Cases'));
+const AnswerBank = lazy(() => import('./AnswerBank'));
+const Contacts = lazy(() => import('./Contacts'));
+type Tab = { id: string; label: string; body?: () => ReactElement };
+const WORK: Record<string, Tab[]> = {
+  scout: [{ id: 'jobs', label: 'Jobs', body: () => <FoundJobs embedded /> }, { id: 'cases', label: 'Cases', body: () => <Cases embedded /> }],
+  answerer: [{ id: 'answers', label: 'Answer bank', body: () => <AnswerBank embedded /> }],
+  recon: [{ id: 'contacts', label: 'Contacts', body: () => <Contacts embedded /> }],
+};
 
 interface Detail {
   spec: { id: string; name: string; role: string; description: string; policy_notes: string; status: string; tools: string[]; action_kinds: string[]; owner: string };
@@ -25,7 +37,11 @@ export default function ExpertPage() {
   const { id = '' } = useParams();
   const detail = useQuery({ queryKey: ['jd', 'expert', id], queryFn: () => api.get<Detail>(`/experts/${id}`), refetchInterval: 5000 });
   const live = (useRoster().data ?? []).find(e => e.id === id);
-  const [tab, setTab] = useState<'chat' | 'about'>('chat');
+  const [params, setParams] = useSearchParams();
+  const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []), { id: 'about', label: 'About' }];
+  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'chat';
+  const setTab = (t: string) => setParams(t === 'chat' ? {} : { tab: t }, { replace: true });
+  const work = tabs.find(t => t.id === tab)?.body;
   if (detail.isLoading) return <div className="jd-page"><p className="jd-meta">Loading…</p></div>;
   if (!detail.data) return <div className="jd-page"><p className="jd-empty">Unknown expert.</p></div>;
   const { spec, routines, steps } = detail.data;
@@ -36,11 +52,11 @@ export default function ExpertPage() {
         <div><h1>{spec.name}</h1><p className="jd-lede">{live?.state === 'working' && live.step ? live.step : spec.role}</p>
           {spec.status !== 'active' && spec.owner !== 'user' && <Chip tone="quiet">{spec.status === 'draft' ? 'Not built yet' : 'Paused'}</Chip>}</div>
         <div className="jd-filters jd-tabs" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={tab === 'chat'} className={`jd-btn${tab === 'chat' ? ' jd-on' : ''}`} onClick={() => setTab('chat')}>Chat</button>
-          <button role="tab" aria-selected={tab === 'about'} className={`jd-btn${tab === 'about' ? ' jd-on' : ''}`} onClick={() => setTab('about')}>About</button>
+          {tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`jd-btn${tab === t.id ? ' jd-on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
         </div>
       </header>
-      {tab === 'chat' ? <ExpertChat expert={spec.id} name={spec.name} role={spec.role} /> : <>
+      {tab === 'chat' ? <ExpertChat expert={spec.id} name={spec.name} role={spec.role} />
+        : work ? <Suspense fallback={<p className="jd-meta">Opening…</p>}>{work()}</Suspense> : <>
       {spec.owner === 'user' && <CustomEditor id={spec.id} />}
       {spec.description && spec.owner !== 'user' && <p>{spec.description}</p>}
       {spec.policy_notes && <p className="jd-meta">{spec.policy_notes}</p>}

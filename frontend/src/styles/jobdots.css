@@ -296,3 +296,8 @@ body { background: var(--background); }
 .jd-filters .jd-days { max-width: 160px; width: auto; }
 .jd-job-why a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 520px) { .jd-job { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; } }
+
+/* An expert's own work shown inside its page (Scout's jobs and cases, Answerer's bank, Recon's contacts). */
+.jd-panel { display: grid; gap: 20px; min-width: 0; }
+.jd-panel > * { min-width: 0; }
+.jd-ask h2 { font-size: 1.125rem; }
