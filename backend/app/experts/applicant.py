@@ -87,3 +87,95 @@ def record_fill(user_id: str, case_id: str, url: str, results: list[dict], attac
     check = [r.get("label", "")[:120] for r in results if r.get("outcome") in ("review", "missing", "invalid")][:10]
     return cases.add_event(user_id, case_id, "form_filled", actor="agent", actor_name="applicant", summary=summary[:300],
                            data={"url": url[:500], "counts": counts, "attached_resume": attached, "check": check})
+
+
+# --- in the agent browser ---------------------------------------------------------------------
+# Applicant also fills forms in the agent browser (app/services/agent_browser.py), with the same
+# form engine as the extension. Two runs: `browser_fill` opens the form and asks the Answerer;
+# when the Answerer is done it queues `browser_fill_answers`, which fills the form and stops,
+# leaving the tab open with a "review and submit" hand-off. Submitting is always yours.
+
+def fill_plan(answers: list[dict]) -> list[dict]:
+    """What goes into the form: every answer with a value, except agreements/consents and files
+    other than the resume. Answers the Answerer flagged stay flagged (the form marks them amber)."""
+    plan = []
+    for a in answers:
+        value = a.get("value")
+        if a.get("kind") == "legal" or value in (None, "", []):
+            continue
+        if a.get("type") == "file" and value != "__resume__":
+            continue
+        plan.append({"key": a["key"], "label": a["label"], "value": value, "required": bool(a.get("required")),
+                     "flagged": bool(a.get("flagged"))})
+    return plan
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?([^/]+).*$", r"\2", url or "")[:100]
+
+
+async def run(ctx) -> dict:
+    import asyncio
+    from app.experts import handoffs
+    from app.services import agent_browser
+    from app.services.runs import PermanentRunError
+    task = ctx.inputs.get("task")
+    if task not in ("browser_fill", "browser_fill_answers"):
+        raise PermanentRunError("Applicant fills forms from the side panel, or in the agent browser from a case.")
+    if not ctx.case_id:
+        raise PermanentRunError("Applicant needs a case.")
+    if not agent_browser.configured():
+        raise PermanentRunError("The agent browser isn't set up. See Integrations, or fill the form from the side panel.")
+
+    async def hand_off(page: dict, need: str, detail: dict | None = None):
+        await asyncio.to_thread(handoffs.record, ctx.user_id, "applicant", ctx.case_id, ctx.run_id,
+                                {**page, "needs": need, "detail": detail or {}})
+        await ctx.log.add("note", "hand_off", f"Needs you: {handoffs.NEED[need]} on {_host(page['url'])}.",
+                          {"url": page["url"], "shot": page.get("shot", "")})
+
+    if task == "browser_fill":
+        case = await ctx.tools.call("read_case", "Reading the case", case_id=ctx.case_id)
+        url = str(ctx.inputs.get("url") or (case or {}).get("source_url") or "")
+        target = str(ctx.inputs.get("target") or "")
+        if not url and not target:
+            raise PermanentRunError("This case has no link to the job. Add it on the case, then ask again.")
+        try:
+            form = await agent_browser.open_form(ctx.user_id, url=url, target=target)
+        except agent_browser.BrowserError as exc:
+            raise PermanentRunError(str(exc)) from exc
+        await ctx.log.add("tool", "open_form", f"Opened the form on {_host(form['url'])}", {"url": form["url"], "shot": form["shot"]})
+        if form["needs"]:
+            await hand_off(form, form["needs"])
+            return {"handed_off": form["needs"]}
+        from app.experts.runtime import enqueue_expert
+        run_ = await asyncio.to_thread(enqueue_expert, ctx.user_id, "answerer", case_id=ctx.case_id, trigger="form_questions",
+                                       questions=form["questions"], url=form["url"], then="browser_fill", target=form["target"])
+        n = len(form["questions"])
+        await ctx.log.add("note", "ask_answerer", f"Asked the Answerer about {n} question{'s' if n != 1 else ''}", {"run_id": run_["id"]})
+        return {"questions": n, "answerer_run": run_["id"]}
+
+    from app.experts import artifacts
+    answer_set = await asyncio.to_thread(artifacts.latest, ctx.user_id, ctx.case_id, "answer_set")
+    if answer_set is None:
+        raise PermanentRunError("The Answerer's answers are missing. Ask Applicant again.")
+    answers = answer_set["content"].get("answers") or []
+    plan = fill_plan(answers)
+    wants_resume = {a["key"] for a in plan if a["value"] == "__resume__"}
+    resume = await asyncio.to_thread(document, ctx.user_id, ctx.case_id) if wants_resume else None
+    target = str(ctx.inputs.get("target") or "")
+    try:
+        done = await agent_browser.fill_form(ctx.user_id, target, plan, resume)
+    except agent_browser.BrowserError as exc:
+        raise PermanentRunError(str(exc)) from exc
+    labels = {a["key"]: a["label"] for a in answers}
+    results = [{**r, "label": labels.get(r["key"], "")} for r in done["results"]]
+    attached = resume is not None and any(r["key"] in wants_resume and r["outcome"] == "filled" for r in results)
+    event = await asyncio.to_thread(record_fill, ctx.user_id, ctx.case_id, done["url"], results, attached)
+    await ctx.log.add("tool", "fill_form", (event or {}).get("summary") or "Filled the form", {"url": done["url"], "shot": done["shot"]})
+    counts: dict[str, int] = {}
+    for r in results:
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    check = [r["label"][:120] for r in results if r["outcome"] in ("review", "missing", "invalid")][:12]
+    await hand_off({"url": done["url"], "title": "", "shot": done["shot"], "target": target}, "review",
+                   {"counts": counts, "check": check, "attached_resume": attached})
+    return {"filled": counts.get("filled", 0), "to_check": len(check)}

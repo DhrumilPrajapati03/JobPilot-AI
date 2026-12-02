@@ -156,12 +156,12 @@ function AddSourceForm({ autoFocus }: { autoFocus?: boolean }) {
         />
         <Button type="submit" disabled={!url.trim() || add.isPending} className="shrink-0">
           {add.isPending ? <Loader2 size={15} className="mr-1.5 animate-spin" /> : <Plus size={15} className="mr-1.5" />}
-          {add.isPending ? 'Checking board…' : 'Follow'}
+          {add.isPending ? 'Checking the page…' : 'Follow'}
         </Button>
       </form>
       <p className="text-xs text-muted-foreground">
-        Works with company boards on Greenhouse, Lever, Ashby and SmartRecruiters, plus the Himalayas and Remotive remote job boards. No sign-in or
-        API key needed.
+        Works with company boards on Greenhouse, Lever, Ashby and SmartRecruiters, plus the Himalayas and Remotive remote job boards. Any other
+        careers site is read by Scout in the agent browser, if you've set it up.
       </p>
       {(add.error || follow.error) && <p className="text-xs text-destructive">{(add.error ?? follow.error)?.message}</p>}
       {result && <p className="text-xs text-accent">{result}</p>}

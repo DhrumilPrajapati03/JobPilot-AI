@@ -408,6 +408,10 @@ body { background: var(--background); }
 .jd-handoff-text { display: grid; align-content: start; gap: 6px; justify-items: start; }
 .jd-handoff .jd-shot { border-radius: 10px; border: 1px solid var(--border); }
 .jd-handoff-wrap { display: grid; gap: 10px; }
+.jd-handoff-wrap + .jd-handoff-wrap { margin-top: 12px; }
+.jd-tocheck { width: 100%; padding: 8px 10px; border-left: 3px solid var(--jd-warn); background: var(--jd-warn-bg); border-radius: 0 8px 8px 0; }
+.jd-tocheck p { margin: 0 0 4px; font-weight: 600; font-size: .875rem; }
+.jd-tocheck ul { margin: 0; padding-left: 18px; font-size: .875rem; display: grid; gap: 2px; }
 .jd-handoff-wrap > .jd-live { border-radius: 14px; border: 1px solid var(--border); }
 @media (max-width: 720px) { .jd-handoff { grid-template-columns: 1fr; } }
 .jd-seg button[aria-pressed="true"] { background: var(--card); color: var(--foreground); box-shadow: 0 0 0 1px var(--border); }

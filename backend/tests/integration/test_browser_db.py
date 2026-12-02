@@ -58,3 +58,20 @@ def test_hand_offs_are_pushed_and_screenshots_listed(owner):
     [page] = browser.recent_pages(owner, "researcher")
     assert (page["shot"], page["url"]) == (PAGE["shot"], PAGE["url"])
     assert browser.recent_pages(owner, "recon") == []
+
+
+def test_careers_sources_and_applicant_hand_offs_fit_the_schema(owner):
+    from psycopg.types.json import Jsonb
+    get_db().fetch("""insert into public.job_sources (user_id, ats, slug, company, config) values (%s::uuid, 'careers', 'page-0123456789ab', 'Northwind', %s)""",
+                   [owner, Jsonb({"url": "https://careers.northwind.example.org/jobs", "name": "Northwind"})])
+    case = cases.create_case(owner, company="Northwind Labs", role="Backend Engineer", source_url="https://boards.example.org/northwind/7")
+    form = {**PAGE, "url": "https://boards.example.org/northwind/7/apply", "needs": "review", "target": "T1",
+            "detail": {"counts": {"filled": 4}, "check": ["Expected salary"], "attached_resume": True}}
+    h = handoffs.record(owner, "applicant", case["id"], None, form)
+    assert handoffs.record(owner, "applicant", case["id"], None, {**form, "target": "T2"}) is None      # refreshed, not doubled
+    [waiting] = handoffs.waiting(owner, "applicant")
+    assert waiting["need"] == "review" and waiting["detail"]["check"] == ["Expected salary"]
+    assert get_db().fetch("select target from public.browser_handoff where id = %s::uuid", [h["id"]])[0][0] == "T2"
+    assert handoffs.hand_back(owner, h["id"])["run_id"] is None                                         # a review starts nothing
+    with pytest.raises(Exception):
+        handoffs.record(owner, "applicant", case["id"], None, {**form, "url": "https://x.example.org/", "needs": "anything"})

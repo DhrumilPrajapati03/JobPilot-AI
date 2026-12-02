@@ -14,7 +14,7 @@ from app.db import get_db
 
 router = APIRouter()
 
-Ats = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "himalayas", "remotive", "mcp"]
+Ats = Literal["greenhouse", "lever", "ashby", "smartrecruiters", "himalayas", "remotive", "mcp", "careers"]
 
 
 def _board(group: str, ats: str, slug: str, company: str, tag: str = "") -> dict:
@@ -157,8 +157,17 @@ async def add_source(request: SourceCreate, current_user: CurrentUser = Depends(
         ats, slug = parse_board(request.url, request.ats)
         existing = supabase.table("job_sources").select("id").eq("user_id", current_user.id).eq("ats", ats).eq("slug", slug).execute()
         if existing.data:
-            raise HTTPException(status_code=409, detail=f"You already follow {_source_name(ats, slug) if ats in MULTI_COMPANY else f'this {ATS_NAMES[ats]} board'}.")
-        if ats in MULTI_COMPANY:
+            raise HTTPException(status_code=409, detail=f"You already follow {_source_name(ats, slug) if ats in MULTI_COMPANY else 'this careers page' if ats == 'careers' else f'this {ATS_NAMES[ats]} board'}.")
+        config = {}
+        if ats == "careers":
+            # No feed: Scout reads the page in the agent browser on each scan.
+            from app.services import agent_browser, careers_pages
+            if not agent_browser.configured():
+                raise HTTPException(status_code=400, detail="Careers pages without a feed are read in the agent browser. Set it up from Integrations first.")
+            url = careers_pages.careers_url(request.url)
+            config = {"url": url, "name": careers_pages.company_from(url)}
+            company, postings = config["name"], []
+        elif ats in MULTI_COMPANY:
             # Searched by your roles during the scan; nothing to validate up front.
             company, postings = _source_name(ats, slug), []
         else:
@@ -166,7 +175,7 @@ async def add_source(request: SourceCreate, current_user: CurrentUser = Depends(
             company = (_CATALOG.get((ats, slug)) or {}).get("company") or company
         source = supabase.table("job_sources").insert({
             "user_id": current_user.id, "ats": ats, "slug": slug, "company": company,
-            "enabled": True, "job_count": len(postings),
+            "enabled": True, "job_count": len(postings), **({"config": config} if config else {}),
         }).execute().data[0]
         scan = await discovery.scan_user(
             supabase, current_user.id, user_token=current_user.token, user_email=current_user.email,

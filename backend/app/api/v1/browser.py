@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.db import get_db
@@ -54,3 +56,47 @@ async def dismiss(handoff_id: str, user: CurrentUser = Depends(get_current_user)
     if await asyncio.to_thread(handoffs.resolve, user.id, handoff_id, "dismissed") is None:
         raise HTTPException(404, "That hand-off was already handled.")
     return {"ok": True}
+
+
+# --- Applicant in the agent browser ---------------------------------------------------------------
+
+class ApplyIn(BaseModel):
+    case_id: uuid.UUID
+    url: str = Field(default="", max_length=2000)
+
+
+@router.post("/apply")
+async def apply_in_browser(body: ApplyIn, user: CurrentUser = Depends(get_current_user)):
+    """Ask Applicant to fill this case's application form in the agent browser (it stops before Submit)."""
+    from app.core import cases
+    from app.experts.runtime import enqueue_expert
+    if not agent_browser.configured():
+        raise HTTPException(400, "The agent browser isn't set up. See Integrations, or fill the form from the side panel.")
+    case = await asyncio.to_thread(cases.get_case, user.id, str(body.case_id))
+    if case is None:
+        raise HTTPException(404, "Case not found")
+    url = body.url.strip() or case.get("source_url") or ""
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "This case has no link to the job. Paste the application link.")
+    run = await asyncio.to_thread(enqueue_expert, user.id, "applicant", case_id=case["id"], trigger="user", task="browser_fill", url=url)
+    return {"run_id": run["id"]}
+
+
+@router.post("/handoffs/{handoff_id}/submitted")
+async def submitted(handoff_id: str, user: CurrentUser = Depends(get_current_user)):
+    """You submitted the form Applicant filled: close the hand-off and move the case to applied."""
+    from app.core import cases
+    from app.api.v1.sidepanel import BEFORE_APPLIED
+    done = await asyncio.to_thread(handoffs.resolve, user.id, handoff_id, "handed_back")
+    if done is None:
+        raise HTTPException(404, "That hand-off was already handled.")
+    stage = None
+    if done["case_id"]:
+        case = await asyncio.to_thread(cases.get_case, user.id, done["case_id"])
+        if case and case["stage"] in BEFORE_APPLIED:
+            case = await asyncio.to_thread(cases.set_stage, user.id, case["id"], "applied", actor="user")
+            await asyncio.to_thread(cases.add_event, user.id, case["id"], "note", actor="user",
+                                    summary="You submitted the application Applicant filled in the agent browser",
+                                    data={"evidence": "you", "url": done["url"][:500]})
+        stage = case["stage"] if case else None
+    return {"ok": True, "stage": stage}

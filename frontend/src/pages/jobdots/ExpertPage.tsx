@@ -34,7 +34,7 @@ export default function ExpertPage() {
   const detail = useQuery({ queryKey: ['jd', 'expert', id], queryFn: () => api.get<Detail>(`/experts/${id}`), refetchInterval: 5000 });
   const live = (useRoster().data ?? []).find(e => e.id === id);
   const [params, setParams] = useSearchParams();
-  const reads = detail.data?.spec.tools.includes('fetch_public_page');
+  const reads = detail.data?.spec.tools.includes('fetch_public_page') || id === 'scout' || id === 'applicant';
   const tabs: Tab[] = [{ id: 'chat', label: 'Chat' }, ...(WORK[id] ?? []),
     ...(reads ? [{ id: 'browser', label: 'Browser', body: () => <BrowserPanel expert={id} name={detail.data!.spec.name} /> }] : []), { id: 'memory', label: 'Memory' }, { id: 'schedules', label: 'Schedules' }, { id: 'about', label: 'About' }];
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'chat';
