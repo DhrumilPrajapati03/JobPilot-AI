@@ -387,3 +387,4 @@ body { background: var(--background); }
 .jd-int-result code { font-size: 0.8125rem; }
 @media (max-width: 720px) { .jd-int-fields { grid-template-columns: 1fr; } }
 .jd-int-fields label small { display: inline; font-weight: 400; margin-left: 2px; }
+.jd-int-push { display: grid; gap: 10px; } .jd-int-push > p { margin: 0; font-size: 0.875rem; }

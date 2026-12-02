@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     # Recon (Day 6): Brave Search API for public people lookups; Hunter is optional (verified emails).
     BRAVE_API_KEY: str = ""
     HUNTER_API_KEY: str = ""
+    # Web push (notifications in your browser). Make the key with scripts/make_push_key.py.
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:jobdots@example.invalid"
 
     # Email: the morning digest is sent with Resend (free tier: from onboarding@resend.dev to your own address).
     RESEND_API_KEY: str = ""

@@ -172,6 +172,20 @@ async def main(once=False):
             log.warning('Worker health client unavailable')
     reporter = threading.Thread(target=report_health,daemon=True)
     reporter.start()
+
+    def push_notifications():
+        # Browser notifications (web push) every 30 seconds; idle unless a key is set.
+        from app.services import web_push
+        from app.services.auth import owner_identity
+        while not stopped.is_set():
+            if web_push.configured():
+                try:
+                    web_push.deliver(owner_identity()[0])
+                except Exception as exc:
+                    log.warning('Web push skipped (%s)', type(exc).__name__)
+            stopped.wait(30)
+    if not once:
+        threading.Thread(target=push_notifications, daemon=True).start()
     try:
         while not stopped.is_set():
             try:
