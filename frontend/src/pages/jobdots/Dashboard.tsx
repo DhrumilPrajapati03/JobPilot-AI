@@ -5,6 +5,7 @@ import { useDashboard, useHealth } from '../../jobdots/api';
 import { Chip, expertName, when } from '../../jobdots/cards';
 import { AskSupervisor, NeedsYou } from './Command';
 import { LiveAgents } from '../../jobdots/LiveMap';
+import { Handoffs } from '../../jobdots/AgentBrowser';
 import { useCases } from '../../jobdots/api';
 
 const STEPS: [string, string][] = [['found', 'Found'], ['tailored', 'Tailored'], ['applied', 'Applied'], ['replied', 'Replied'], ['interviews', 'Interviews']];
@@ -26,6 +27,7 @@ export default function Dashboard() {
   return (
     <div className="jd-page">
       <header className="jd-page-head"><h1>Dashboard</h1></header>
+      <Handoffs />
       <LiveAgents newcomer={cases.isSuccess && cases.data.filter(c => !c.legacy).length === 0} />
       <AskSupervisor />
       <NeedsYou />

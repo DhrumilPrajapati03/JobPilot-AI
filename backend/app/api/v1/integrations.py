@@ -44,6 +44,17 @@ def _google(db, user_id: str, now: datetime) -> dict:
     return {"status": "on", "detail": "Gmail sending, reading and Calendar."}
 
 
+def _browser() -> dict:
+    from app.services import agent_browser
+    if not agent_browser.configured() or not settings.BROWSER_VIEW_PASSWORD:
+        return {"status": "off", "detail": "Not set up. Run python scripts/setup_agent_browser.py, then docker compose --profile browser up -d --build."}
+    try:
+        up = asyncio.run(agent_browser.status())["reachable"]
+    except Exception:
+        up = False
+    return {"status": "on", "detail": "Running. Watch it from an expert's page."} if up else         {"status": "broken", "detail": "Not running. Start it: docker compose --profile browser up -d. Experts read pages without it meanwhile."}
+
+
 def overview(user_id: str) -> dict:
     db, now = get_db(user_id), datetime.now(timezone.utc)
     from app.experts.memory import model_options
@@ -59,6 +70,8 @@ def overview(user_id: str) -> dict:
             else {"status": "off", "detail": "No GROQ_API_KEY in .env: experts can't write."})},
         {"key": "brave", "name": "Brave Search", "does": "Scout finds job boards on the web; Recon and Comp Analyst search.",
          **({"status": "on", "detail": "Key present."} if settings.BRAVE_API_KEY else {"status": "off", "detail": "No BRAVE_API_KEY in .env."})},
+        {"key": "browser", "name": "Agent browser", "does": "Researcher reads pages in a real browser you can watch and take over.",
+         **_browser()},
         {"key": "hunter", "name": "Hunter", "does": "Recon checks work email addresses.",
          **({"status": "on", "detail": "Key present."} if settings.HUNTER_API_KEY else {"status": "off", "detail": "No HUNTER_API_KEY in .env: Recon guesses patterns only."})},
     ]

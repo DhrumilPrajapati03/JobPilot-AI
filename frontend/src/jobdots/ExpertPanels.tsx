@@ -42,7 +42,7 @@ interface RunRow { id: string; trigger: string; task: string; status: string; st
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const TRIGGER: Record<string, string> = { routine: 'On schedule', manual: 'You asked', chat: 'From chat', routed: 'Supervisor asked', case_created: 'New case',
-  expert_done: 'After another expert', form_questions: 'Side panel', interview: 'Interview booked' };
+  expert_done: 'After another expert', form_questions: 'Side panel', interview: 'Interview booked', hand_back: 'You handed back' };
 const STATUS: Record<string, [string, 'ok' | 'warn' | 'waiting' | 'quiet']> = { succeeded: ['Done', 'ok'], failed: ['Failed', 'warn'], running: ['Working', 'waiting'],
   queued: ['Queued', 'waiting'], retry_wait: ['Retrying', 'waiting'] };
 

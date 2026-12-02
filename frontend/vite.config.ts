@@ -18,7 +18,7 @@ export default defineConfig(({mode,command})=>{
     if(!key)throw new Error('VITE_SUPABASE_ANON_KEY is required for a release build');
   }
   const origins=[env.VITE_SUPABASE_URL,env.VITE_API_BASE_URL,env.VITE_WS_BASE_URL].filter(Boolean).map(v=>new URL(v).origin);
-  const policy="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' "+origins.join(' ')+"; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'";
+  const policy="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' "+origins.join(' ')+"; frame-src 'self' blob: "+(env.VITE_BROWSER_VIEW_URL?new URL(env.VITE_BROWSER_VIEW_URL).origin:'')+"; object-src 'none'; base-uri 'self'; form-action 'self'";
   return {
   plugins: [
     react(),

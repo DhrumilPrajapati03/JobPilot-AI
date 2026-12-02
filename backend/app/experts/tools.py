@@ -71,6 +71,28 @@ async def read_case(ctx, case_id: str):
 
 @tool("fetch_public_page", "Fetch the readable text of one public web page (no logins, no private hosts)")
 async def fetch_public_page(ctx, url: str):
+    """Through the agent browser when it runs (a screenshot per page, hand-offs for CAPTCHAs and
+    sign-ins); otherwise the plain public fetcher."""
+    from app.services import agent_browser
+    if agent_browser.configured():
+        from datetime import datetime, timezone
+        from app.services.safe_fetch import UnsafeURL
+        try:
+            page = await agent_browser.read_page(ctx.user_id, url)
+        except (agent_browser.BrowserError, UnsafeURL) as exc:
+            return {"url": url, "error": str(exc)}
+        except Exception:
+            page = None                                   # the browser isn't running: read it without
+        if page is not None:
+            if page["needs"]:
+                from app.experts import handoffs
+                from urllib.parse import urlsplit
+                await asyncio.to_thread(handoffs.record, ctx.user_id, ctx.spec.id, ctx.case_id, ctx.run_id, page)
+                await ctx.log.add("note", "hand_off", f"Needs you: {handoffs.NEED[page['needs']]} on {urlsplit(page['url']).hostname}. "
+                                  "Take over from the Dashboard, then hand back.", {"url": page["url"], "shot": page["shot"]})
+                return {"url": page["url"], "error": "needs_you", "needs": page["needs"], "shot": page["shot"]}
+            return {"url": page["url"], "title": page["title"], "excerpt": page["text"][:20000], "shot": page["shot"],
+                    "fetched_at": datetime.now(timezone.utc).isoformat(), "via": "browser"}
     from app.agents.research import ResearchAgent
     result = await ResearchAgent().research("", [url])
     return result["sources"][0] if result["sources"] else {"url": url, "error": "unreadable"}
