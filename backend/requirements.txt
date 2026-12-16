@@ -2,6 +2,7 @@ fastapi>=0.110.0
 uvicorn[standard]>=0.28.0
 pydantic>=2.6.4
 pydantic-settings>=2.2.1
+email-validator>=2.0.0  # required by Pydantic EmailStr
 python-dotenv>=1.0.0
 supabase>=2.4.0
 langchain>=0.1.13
@@ -10,6 +11,7 @@ langchain-openai>=0.1.1
 langchain-groq>=0.1.0
 langgraph==1.2.6
 chromadb==1.5.9
+tokenizers<0.23  # Chroma 1.5.9 needs Tokenizer.enable_truncation; without it MiniLM matching silently falls back to keywords
 weasyprint>=61.2
 python-docx>=1.1.0
 pypdf>=4.0.0

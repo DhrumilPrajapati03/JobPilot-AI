@@ -1,90 +1,182 @@
 # JobPilot AI
 
-An AI assistant for finding relevant jobs, preparing tailored application materials, and tracking your job search. JobPilot includes a web app, a FastAPI backend, and a Chrome extension that fills application forms for you to review and submit.
+![JobPilot AI cover showing the job feed on desktop and the overview page on a phone](docs/images/jobpilot-ai-cover.png)
 
-Sprint 2 adds opt-in durable Supabase runs and a separate worker. See [setup, architecture and verification](SPRINT_2_STATUS.md), and keep the deferred [production readiness work](PRODUCTION_READINESS.md) as a release gate.
+JobPilot AI finds jobs that match your resume and prepares the application for you to review. It scans job boards, ranks openings with an explainable score, tailors your resume, drafts your outreach, and fills in the application form. You always submit it yourself.
 
-Sprint 3 adds source-linked resume confirmations, structured eligibility, explainable semantic ranking, and conservative job deduplication. See [workflow, setup and evaluation results](SPRINT_3_STATUS.md).
+**Highlights**
 
-Sprint 4 adds per-user Composio/Gmail consent, immutable draft approval, durable sending and reconciliation, tracked replies and source-backed recruiter research. See [configuration, workflow and verification](SPRINT_4_STATUS.md). Provider credentials and real OAuth acceptance remain setup steps; sending defaults to disabled.
+- An 11-stage LangGraph pipeline that resumes from its last completed stage after a crash
+- A PostgreSQL job queue with leases and fencing tokens, with no separate message broker
+- Keyword and semantic job matching, with MiniLM running locally on CPU through ONNX
+- Checks that reject a tailored resume if it invents employers, dates, numbers, or technologies
+- A Chrome extension that fills forms but never clicks Submit
 
-Sprint 5 improves supervised form filling, freezes application PDF snapshots and records preparation, submission attempts, browser observations and explicit user reports separately. See [setup, browser coverage and remaining acceptance work](SPRINT_5_STATUS.md).
+**Status:** built and tested in development. It has not been verified in a production deployment. See [Current limitations](#current-limitations).
 
-Sprint 6 adds evidence-based product metrics, guided résumé onboarding, worker readiness, privacy-filtered monitoring and full-stack browser validation. See [implementation and verification](SPRINT_6_STATUS.md) and the [operations/release runbook](OPERATIONS_RUNBOOK.md). Real integration acceptance and deployment remain separate release gates.
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Application pipeline](#application-pipeline)
+- [Job matching](#job-matching)
+- [Technology](#technology)
+- [Local setup](#local-setup)
+- [Tests](#tests)
+- [Current limitations](#current-limitations)
+- [More documentation](#more-documentation)
 
 ## Features
 
-- **Identity vault:** Store your profile, base resume, skills, work preferences, and reusable screening answers. Upload a resume or edit its structured content.
-- **Job discovery:** Follow company boards on Greenhouse, Lever, Ashby, and SmartRecruiters, or search Himalayas and Remotive. Match jobs against your target roles and resume.
-- **India eligibility filtering:** Show jobs with stated hiring eligibility in India, including explicitly worldwide remote roles. Hide jobs restricted to other countries or with unclear eligibility. A remote or APAC label alone does not qualify.
-- **Application preparation:** Parse a job URL or pasted description, tailor your resume, calculate a keyword match score, and draft a cover letter, cold email sequence, and LinkedIn messages.
-- **Resume review:** Edit tailored content, compare changes, inspect missing keywords, and export a PDF.
-- **AI workspace:** Chat with an assistant that can retrieve your job-search data, propose changes, and start preparation flows. View generation progress as it happens.
-- **Application tracking:** Manage statuses, notes, outreach drafts, and follow-up reminders. Review application analytics and recurring skill gaps.
-- **Network and referrals:** Import LinkedIn connections, find contacts at target companies, and draft referral requests.
-- **Supervised autopilot:** Scan boards, automatically prepare qualifying matches within a daily cap, and send a morning digest when configured.
-- **Chrome autofill:** Fill contact details, tailored resumes, cover letters, and screening answers on application pages. Flag AI drafts and unanswered questions for review.
+- **Job discovery:** Follow company boards on Greenhouse, Lever, Ashby, and SmartRecruiters, or search Himalayas and Remotive.
+- **Explainable matching:** See the score components, matched and missing skills, and eligibility decisions behind every result.
+- **India eligibility filter:** Show only roles with stated hiring eligibility in India, including explicitly worldwide remote roles.
+- **Application materials:** Turn a job URL or pasted description into a tailored resume, cover letter, email sequence, and LinkedIn messages.
+- **Identity vault:** Store your resume, preferences, and screening answers. Automatic drafting requires you to confirm your resume facts first.
+- **AI workspace:** Chat with an assistant that can look up your job-search data and propose changes.
+- **Network and referrals:** Import your LinkedIn connections, find people at target companies, and draft referral requests.
+- **Supervised autopilot:** Scan boards on a schedule, draft the best matches within a daily limit, and send a morning digest.
+- **Gmail outreach (off by default):** Research recruiters, approve an exact email, then send it from your own account and track replies.
+- **Chrome autofill:** Fill contact details, resume, and screening answers, and flag anything that needs your review.
 
-**You remain in control of submission.** The Chrome extension never clicks Submit. After submitting on the employer's site, mark the application as applied in JobPilot.
+## Architecture
 
-## How it works
+This is the durable mode, where a separate worker runs background jobs.
 
-1. Sign in through Supabase and complete your profile and base resume.
-2. Follow job boards and set your preferred roles and work preferences.
-3. Browse matching jobs or paste a job description directly.
-4. The backend parses the description, tailors your resume, renders a PDF, generates outreach drafts, and saves the application.
-5. Review the materials, open the employer's application form, and use JobPilot Autofill.
-6. Submit the form yourself and track the outcome and follow-ups.
+```mermaid
+flowchart LR
+    Web["React web app"] --> API["FastAPI API"]
+    Ext["Chrome extension"] --> API
+    API -->|"queue a run"| DB[("Supabase PostgreSQL<br/>queue, checkpoints, data")]
+    Worker["Background worker<br/>LangGraph pipeline"] -->|"claim, checkpoint, finish"| DB
+    Worker --> LLM["LLM providers<br/>Groq, OpenAI, Anthropic"]
+    Worker --> Chroma[("ChromaDB<br/>resume search")]
+    Worker --> Boards["Job boards"]
+    API -.->|"live progress"| Web
+```
 
-The React app calls the FastAPI API using a Supabase access token. Supabase stores profiles and application records; ChromaDB supports resume search. AI providers handle parsing and writing. Chat responses stream over HTTP, while application preparation reports progress over WebSockets.
+There are two execution modes, set with `EXECUTION_MODE`:
+
+| Mode | How applications are generated | Use it for |
+| --- | --- | --- |
+| `inline` (default) | Inside the API process, without LangGraph or checkpoints | A quick local trial |
+| `durable` | By a separate worker using the LangGraph pipeline | Crash recovery and retries |
+
+## Application pipeline
+
+In durable mode, each application runs through 11 stages in order:
+
+```mermaid
+flowchart TD
+    A["1. Parse job description"] --> B["2. Load profile and resume"]
+    B --> C["3. Tailor resume"]
+    C --> D["4. Check PDF rendering"]
+    D --> E["5. Draft cover letter"]
+    E --> F["6. Draft email sequence"]
+    F --> G["7. Draft LinkedIn messages"]
+    G --> H["8. Check outreach package"]
+    H --> I["9. Save application"]
+    I --> J["10. Check referral network"]
+    J --> K["11. Prepare form answers"]
+```
+
+The graph is defined in [`workflows/application.py`](backend/app/workflows/application.py).
+
+### Recovering from failures
+
+LLM calls are slow and can fail, so each stage's output is saved to PostgreSQL as it completes. On a retry, the graph is rebuilt and finished stages return their saved output.
+
+- **Claiming work:** Workers claim runs with `FOR UPDATE SKIP LOCKED`, so two workers never pick up the same run.
+- **Leases:** A claim lasts 120 seconds by default, and a heartbeat thread keeps renewing it. If a worker dies, another can take over once the lease expires.
+- **Fencing:** Each claim gets a new token, and writes to the run must present it. A worker that lost its lease can't overwrite newer work.
+- **Retries:** Each run gets up to three attempts, with increasing delays.
+- **Atomic save:** The application, resume, emails, and checkpoint commit in one transaction, so recovery never creates a duplicate application.
+
+The checkpoints use a custom store rather than LangGraph's built-in Postgres checkpointer. This lets every checkpoint write verify the lease, and lets stage 9 save its data and checkpoint together.
+
+LLM calls can repeat if a worker stops after the call but before its checkpoint. This costs extra tokens but doesn't duplicate saved data.
+
+### Preventing invented claims
+
+After the LLM rewrites a resume, a [validator](backend/app/resume_engine/validator.py) compares it with the original. It checks employers, roles, dates, education, certifications, projects, numbers, and known technologies. If anything is unsupported, the whole rewrite is discarded and the original resume is used with a warning.
+
+This doesn't prove that every sentence is accurate, so generated text still needs your review.
+
+## Job matching
+
+A scan can return hundreds of jobs, so they are scored locally without LLM calls:
+
+```text
+keyword score = 40% title match + 60% skill coverage
+final score   = 85% keyword score + 15% resume-to-job similarity (MiniLM)
+```
+
+MiniLM also helps when titles mean the same thing but share few words. If the model isn't installed, matching uses the keyword score alone.
+
+Eligibility rules for location, seniority, experience, work authorization, and remote work are applied separately and override the score. Ineligible jobs score zero, and unclear ones are capped at 60 for review.
+
+### Evaluation
+
+| Mode | Precision | Recall | F1 | Relevant jobs found |
+| --- | --- | --- | --- | --- |
+| Keywords only | 100% | 85.7% | 92.3% | 12 of 14 |
+| Keywords + MiniLM | 100% | 92.9% | 96.3% | 13 of 14 |
+
+This is a small regression set of 37 synthetic, hand-labelled cases, 14 of them relevant. The improvement comes from one additional match: "Junior Artificial Intelligence Developer" for someone targeting "AI Engineer". These results don't measure accuracy on real job postings.
+
+Both modes still miss "Graduate Applied Scientist, NLP". The [cases and full reports](backend/evaluations) are in the repository.
+
+To reproduce the results, complete the [backend setup](#2-set-up-the-backend), including the MiniLM download, then run these from `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/evaluate_matching.py
+.\.venv\Scripts\python.exe scripts/evaluate_matching.py --semantic
+```
+
+Check that the second command reports `"semantic_cases": 37`. A value of `0` means MiniLM didn't load.
 
 ## Technology
 
 | Component | Stack |
 | --- | --- |
-| Web app | React 19, TypeScript, Vite, Tailwind CSS |
-| Client state and data | Zustand, TanStack Query, React Router |
+| Web app | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand |
 | API | Python, FastAPI, Pydantic |
-| Authentication and database | Supabase Auth and PostgreSQL |
-| AI | LangChain integrations for Groq, OpenAI, and Anthropic |
-| Resume search | ChromaDB with local, Hugging Face, or OpenAI embeddings |
-| PDF generation | Jinja2 templates, Tectonic/LaTeX, WeasyPrint fallback |
-| Digest delivery | Resend |
-| Hosting configuration | Docker and Render Blueprint |
-
-## Project structure
+| Workflow | LangGraph, with a custom PostgreSQL queue and checkpoints |
+| LLMs | LangChain integrations for Groq, OpenAI, and Anthropic, with model fallback on Groq |
+| Matching | `all-MiniLM-L6-v2` on ONNX Runtime |
+| Resume search | ChromaDB |
+| Database and auth | Supabase PostgreSQL and Auth, with row-level security |
+| PDF generation | Jinja2, Tectonic/LaTeX, WeasyPrint fallback |
+| Browser extension | Chrome Manifest V3 |
+| Email | Resend for digests, Gmail through Composio for outreach |
 
 ```text
-JobPilot AI/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/             # Assistant and application-writing agents
-│   │   ├── api/v1/             # API endpoints
-│   │   ├── models/             # Request and data schemas
-│   │   ├── resume_engine/      # Resume validation, templates, PDF rendering
-│   │   └── services/           # Discovery, matching, autofill, scheduling
-│   ├── supabase/migrations/    # Incremental database changes
-│   ├── tests/                 # Backend regression tests
-│   ├── .env.example
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/src/               # Web pages, components, hooks, and stores
-├── extension/                  # Unpacked Chrome extension
-├── DEPLOY.md                   # Render deployment walkthrough
-└── render.yaml                 # API and static frontend services
+│   │   ├── agents/          # LLM agents for parsing, writing, and chat
+│   │   ├── api/v1/          # API endpoints
+│   │   ├── resume_engine/   # Resume validation and PDF rendering
+│   │   ├── services/        # Discovery, matching, eligibility, email
+│   │   ├── workers/         # Background worker
+│   │   └── workflows/       # LangGraph pipeline and checkpoints
+│   ├── evaluations/         # Matching test cases and reports
+│   ├── supabase/            # Database migrations and SQL tests
+│   └── tests/
+├── frontend/                # React web app
+└── extension/               # Chrome extension
 ```
 
 ## Local setup
 
-Use Python 3.12, Node.js 20 or newer, a Supabase project, and an API key for at least one supported AI provider. The commands below use Windows PowerShell and start from the repository root.
+You need Python 3.12, Node.js 20 or newer, a Supabase project, and an API key for Groq, OpenAI, or Anthropic. The commands use Windows PowerShell.
 
-### 1. Configure Supabase
+### 1. Set up Supabase
 
-For a fresh Supabase project, apply the SQL files in [backend/supabase/migrations](backend/supabase/migrations) in filename order, starting with `20261001_base_schema.sql`. The baseline creates the core tables, ownership policies, and private resume bucket before the incremental migrations. You can generate a single transactional SQL bundle with `python scripts/database_bundle.py --output supabase/bootstrap.generated.sql` from `backend`. See [Sprint 1 setup and acceptance checks](SPRINT_1_STATUS.md) before applying to an existing database; the baseline does not reconcile arbitrary schema drift or old permissive policies.
+For a new Supabase project, run the SQL files in [`backend/supabase/migrations`](backend/supabase/migrations) in filename order, starting with `20261001_base_schema.sql`. For an existing database, read the [Sprint 1 notes](SPRINT_1_STATUS.md) first.
 
-Apply the migration files in filename order through the Supabase SQL editor. Configure Supabase Auth's Site URL and allowed redirect URLs for `http://localhost:5173`.
+In Supabase Auth, set the Site URL and allowed redirect URL to `http://localhost:5173`.
 
-### 2. Configure and install the backend
+### 2. Set up the backend
 
 ```powershell
 cd backend
@@ -93,33 +185,26 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-If `backend/.env` already exists, edit that file instead of copying over it. Replace the placeholder values with your own configuration:
+If you already have a `.env`, edit it instead of copying over it. Set these values:
 
 | Variable | Purpose |
 | --- | --- |
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_KEY` | Supabase anon key |
-| `GROQ_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` | Configure at least one AI provider |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Supabase project URL and anon key |
+| `GROQ_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` | At least one LLM provider |
 | `LLM_PROVIDER` | `auto`, `groq`, `openai`, or `anthropic` |
-| `FRONTEND_URL` | Allowed frontend origin; locally `http://localhost:5173` |
-| `DEBUG` | Boolean value: `true` or `false` |
+| `FRONTEND_URL` | `http://localhost:5173` |
+| `SUPABASE_SERVICE_KEY` | Required for durable mode, scheduling, and the extension. Keep it on the backend only. |
+| `EXECUTION_MODE` | `inline` or `durable` |
 
-Optional configuration:
+Other settings are described in [`.env.example`](backend/.env.example) and [`config.py`](backend/app/config.py).
 
-| Variable | Purpose |
-| --- | --- |
-| `SUPABASE_JWT_SECRET` | Required for projects using legacy HS256 tokens; asymmetric tokens use Supabase JWKS |
-| `SUPABASE_SERVICE_KEY` | Enables server scheduling and extension APIs; keep this key on the backend only |
-| `DISCOVERY_AUTO_SCAN` | Enables the in-process scan/digest scheduler when the service key is configured |
-| `RESEND_API_KEY`, `DIGEST_FROM` | Morning digest delivery |
-| `CRON_SECRET` | Authenticates calls to `/api/v1/autopilot/tick` from an external scheduler |
-| `EMBEDDINGS_PROVIDER` | `local` (default), `huggingface`, or `openai` |
-| `HUGGINGFACE_API_KEY` | Required when using Hugging Face embeddings |
-| `AGENT_PROVIDER`, `AGENT_MODEL` | Optional chat assistant provider and model overrides |
+Download the MiniLM model once. Matching never downloads it on its own:
 
-Provider model overrides and other settings are defined in [backend/app/config.py](backend/app/config.py). Local embeddings may download their model on first use; re-save your base resume after changing embedding providers.
+```powershell
+.\.venv\Scripts\python.exe -c "from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2 as M; M()(['warm up'])"
+```
 
-### 3. Configure and install the frontend
+### 3. Set up the frontend
 
 From the repository root:
 
@@ -128,7 +213,7 @@ cd frontend
 npm.cmd ci
 ```
 
-Create or edit `frontend/.env`:
+Create `frontend/.env`. Everything in this file is visible in the browser, so use only the anon key:
 
 ```dotenv
 VITE_SUPABASE_URL=https://your-project.supabase.co
@@ -137,13 +222,11 @@ VITE_API_BASE_URL=http://localhost:8000
 VITE_WS_BASE_URL=ws://localhost:8000
 ```
 
-Use only the Supabase anon key in the frontend. Vite embeds `VITE_*` variables in the browser bundle; provider API keys and the service-role key belong in the backend environment.
+### 4. Start the app
 
-## Start the app
+Run each command in its own terminal, starting from the repository root.
 
-Run these commands in two separate PowerShell terminals, starting from the repository root.
-
-**Backend:**
+**API**
 
 ```powershell
 cd backend
@@ -151,55 +234,66 @@ $env:DEBUG="false"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-**Frontend:**
+**Web app**
 
 ```powershell
 cd frontend
 npm.cmd run dev
 ```
 
-- Web app: http://localhost:5173
-- Interactive API documentation: http://localhost:8000/docs
-- API health check: http://localhost:8000/health
-
-The `DEBUG` override avoids startup errors if your shell defines a non-boolean value such as `release`. Using `npm.cmd` avoids PowerShell execution-policy errors from `npm.ps1`.
-
-## Install JobPilot Autofill
-
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Choose **Load unpacked** and select the repository's `extension` folder.
-3. In JobPilot, open **Settings → Chrome extension → Connect extension**.
-4. Open an application form and click **Fill this page**, or use the floating fill button on supported sites.
-5. Review highlighted fields and AI suggestions, submit manually, then select **I submitted it**.
-
-The extension requires the backend service-role key to be configured. It uses a personal token that you can revoke in Settings. It fills forms on the current page; it does not navigate from a job description to the application form for you. See [extension/README.md](extension/README.md) for connection and hosting details.
-
-## Checks
-
-Backend tests, from `backend`:
+**Worker**, only when `EXECUTION_MODE=durable`:
 
 ```powershell
+cd backend
 $env:DEBUG="false"
-.\.venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe -m app.workers.runner
 ```
 
-Frontend production build, from `frontend`:
+The API and worker must use the same mode and Supabase project. Without a running worker, durable jobs stay queued.
 
-```powershell
-npm.cmd run build
-```
+Open the web app at http://localhost:5173 and the API documentation at http://localhost:8000/docs.
 
-The latest local verification passed **192 backend tests**, four frontend account-isolation tests (`npm.cmd test`), four extension security tests (`node --test extension/tests/security.test.cjs` from the repository root), and the frontend production build. Tests use mocked services and do not establish that live AI, email, hosting, or database provisioning is configured correctly. See [Sprint 1 status](SPRINT_1_STATUS.md) for deployment changes and outstanding acceptance checks.
+### 5. Install the Chrome extension (optional)
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and select the `extension` folder.
+3. In JobPilot, go to **Settings → Chrome extension → Connect extension**.
+4. Open an application form, choose the matching application, and start filling.
+5. Review the fields, submit the form yourself, then report that you submitted it.
+
+See the [extension guide](extension/README.md) for details.
+
+## Tests
+
+| Suite | Run from | Command | Result |
+| --- | --- | --- | --- |
+| Backend | `backend` | `.\.venv\Scripts\python.exe tests/run_offline.py` | 296 passed |
+| Frontend | `frontend` | `npm.cmd test` | 25 passed |
+| Extension security | `extension` | `npm.cmd test` | 7 passed |
+
+Results are from 16 December 2026. These suites replace external services with stubs, so they don't confirm that live LLM, email, or hosting setups work. Browser and SQL tests are described in the [Sprint 5](SPRINT_5_STATUS.md) and [Sprint 6](SPRINT_6_STATUS.md) notes.
 
 ## Current limitations
 
-- Template library management is placeholder UI.
-- Recruiter enrichment and cold email sending/history endpoints are not implemented. Outreach drafts are available; morning digest delivery is a separate Resend integration.
-- India eligibility is inferred conservatively from published locations and descriptions. Missing or inaccurate employer data can hide suitable roles or require additional review. The feed rule also applies to existing listings and automatic drafts; manually pasted jobs are a separate preparation flow.
-- Server PDF export needs WeasyPrint's native libraries. Tectonic is optional; rendering falls back to HTML/WeasyPrint. If neither renderer is available, use the resume preview's browser export. The backend Docker image installs the native PDF dependencies.
-- Scheduled scans need a running backend. Hosts that sleep need an external cron calling the protected tick endpoint.
-- A fresh-project database baseline and SQL smoke test are included. Live provisioning and hosted RLS/storage acceptance checks still need to be run; see [Sprint 1 status](SPRINT_1_STATUS.md).
+- **Production:** Deployment files are included, but a production deployment and recovery from a real worker crash on a host haven't been verified.
+- **Matching:** It has only been evaluated on the small synthetic set above. MiniLM reads only the first 256 tokens of a text, so long descriptions are partly ignored.
+- **Gmail and recruiter research:** Both are implemented but haven't been tested with live accounts. They need Composio and Hunter keys, and sending is disabled by default.
+- **Eligibility:** Decisions rely on what employers publish, so incomplete listings can hide suitable roles.
+- **Form filling:** Some custom widgets, embedded forms, and multi-step applications need manual entry.
+- **Templates page:** It is still a placeholder.
+- **PDF export:** It needs WeasyPrint's native libraries or Tectonic, which are easiest to get through the backend Docker image. Otherwise, use the browser export.
 
-## Deployment
+## More documentation
 
-See [DEPLOY.md](DEPLOY.md) for the Render setup using [render.yaml](render.yaml), Supabase migrations, digest configuration, and external cron. Deployment configuration is included; successful production deployment has not been verified by the local build and test checks.
+- [Deployment guide](DEPLOY.md)
+- [Operations runbook](OPERATIONS_RUNBOOK.md)
+- [Production readiness checklist](PRODUCTION_READINESS.md)
+
+Design notes for each development stage:
+
+- [Sprint 1: security and data isolation](SPRINT_1_STATUS.md)
+- [Sprint 2: durable pipeline and workers](SPRINT_2_STATUS.md)
+- [Sprint 3: matching and identity vault](SPRINT_3_STATUS.md)
+- [Sprint 4: Gmail and recruiter outreach](SPRINT_4_STATUS.md)
+- [Sprint 5: form filling and submission evidence](SPRINT_5_STATUS.md)
+- [Sprint 6: metrics, onboarding, and monitoring](SPRINT_6_STATUS.md)
